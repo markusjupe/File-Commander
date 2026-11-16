@@ -1,0 +1,11 @@
+# Build output and published binaries
+bin/
+obj/
+dist/
+publish/
+installer/*.msi
+*.user
+.vs/
+
+# Captured network data (may contain private traffic)
+*.etl

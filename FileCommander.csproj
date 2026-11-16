@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>FileCommander</AssemblyName>
+    <RootNamespace>FileCommander</RootNamespace>
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <Version>1.2.0</Version>
+    <Product>File Commander</Product>
+    <Authors>Markus Jupe</Authors>
+    <Company>Markus Jupe</Company>
+    <Copyright>© 2026 Markus Jupe</Copyright>
+    <Description>Dual-panel file manager for Windows</Description>
+    <NoWarn>CA1416;WFO1000</NoWarn>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="app.ico" LogicalName="FileCommander.app.ico" />
+  </ItemGroup>
+
+</Project>
