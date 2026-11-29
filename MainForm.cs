@@ -161,12 +161,113 @@ public class MainForm : Form, IThemable
             f.Chosen.PerformClick();
     }
 
-    /// <summary>Commands → Remote connection (SFTP / SCP): browse a server; the local selection is what gets uploaded.</summary>
+    // =====================================================================
+    //  Remote panel (SFTP / SCP)
+    // =====================================================================
+
+    /// <summary>Commands → Remote connection: after a successful test the server opens in the other panel.</summary>
     void ShowRemote()
     {
-        var local = Active.GetSelected().Select(x => x.FullPath).ToList();
-        using var f = new RemoteForm(settings, Active.CurrentPath, local, RefreshBoth);
-        f.ShowDialog(this);
+        using var f = new RemoteForm(settings);
+        if (f.ShowDialog(this) != DialogResult.OK || f.Result == null) return;
+        var target = Other;
+        target.EnterRemote(f.Result, f.Result.RemotePath);
+    }
+
+    void Disconnect()
+    {
+        var r = left.Remote != null ? left : right.Remote != null ? right : null;
+        if (r == null) { Err(Tr("No remote connection is open.")); return; }
+        r.LeaveRemote();
+    }
+
+    /// <summary>Blocks local-only operations while a panel shows a remote server.</summary>
+    bool RemoteBlocked(string feature)
+    {
+        if (left.Remote == null && right.Remote == null) return false;
+        Err(Fmt("{0} is not available while a remote panel is open.", Tr(feature)));
+        return true;
+    }
+
+    bool remoteBusy;
+
+    /// <summary>Runs one remote transfer or folder action in the background. The window title shows the progress.</summary>
+    async void RemoteRun(string text, Func<CancellationToken, Task> work, Action done)
+    {
+        if (remoteBusy) { Err(Tr("A remote operation is already running.")); return; }
+        remoteBusy = true;
+        string title = Text;
+        Text = title + "  –  " + text;
+        Cursor = Cursors.WaitCursor;
+        try { await work(CancellationToken.None); }
+        catch (Exception ex) { Err(ex.Message); }
+        finally
+        {
+            remoteBusy = false;
+            Text = title;
+            Cursor = Cursors.Default;
+            done?.Invoke();
+        }
+    }
+
+    /// <summary>F5 between a local and a remote panel: download from remote, or upload the local selection.</summary>
+    void RemoteCopy(bool move)
+    {
+        if (move) { Err(Tr("Moving between a remote panel and a local folder is not supported yet. Use F5 to copy.")); return; }
+        if (left.Remote != null && right.Remote != null) { Err(Tr("Copying between two remote folders is not supported yet.")); return; }
+        var sel = Active.GetSelected();
+        if (sel.Count == 0) return;
+        if (Active.Remote != null)
+        {
+            var prof = Active.Remote;
+            var chosen = sel.Select(x => (Remote: x.FullPath, IsDir: x.IsDir, Name: x.Name)).ToList();
+            string localDir = Other.CurrentPath;
+            RemoteRun(Tr("Downloading…"), ct => RemoteClient.DownloadAsync(prof, chosen, localDir, ct), RefreshBoth);
+        }
+        else
+        {
+            var prof = Other.Remote;
+            var locals = sel.Select(x => x.FullPath).ToList();
+            string remoteDir = Other.CurrentPath;
+            RemoteRun(Tr("Uploading…"), ct => RemoteClient.UploadAsync(prof, locals, remoteDir, ct), () => Other.RefreshList());
+        }
+    }
+
+    void RemoteMakeDir()
+    {
+        var name = InputDialog.Show(this, Tr("New folder"), Tr("Folder name:"), "New Folder");
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var prof = Active.Remote;
+        string path = RemoteClient.RemoteJoin(Active.CurrentPath, name.Trim());
+        RemoteRun(Tr("Working…"), ct => RemoteClient.MkdirAsync(prof, path, ct), () => Active.RefreshList());
+    }
+
+    void RemoteRename()
+    {
+        var sel = Active.GetSelected();
+        if (sel.Count != 1) { Err(Tr("Select exactly one item to rename.")); return; }
+        var it = sel[0];
+        string nn = InputDialog.Show(this, Tr("Rename"), Fmt("Rename \"{0}\" to:", it.Name), it.Name, !it.IsDir);
+        if (string.IsNullOrWhiteSpace(nn) || nn == it.Name) return;
+        var prof = Active.Remote;
+        string from = it.FullPath;
+        string to = RemoteClient.RemoteJoin(Active.CurrentPath, nn.Trim());
+        RemoteRun(Tr("Working…"), ct => RemoteClient.RenameAsync(prof, from, to, ct), () => Active.RefreshList());
+    }
+
+    void RemoteDelete()
+    {
+        var sel = Active.GetSelected();
+        if (sel.Count == 0) return;
+        string what = sel.Count == 1 ? "\"" + sel[0].Name + "\"" : Fmt("{0} items", sel.Count);
+        if (MessageBox.Show(this, Fmt("Delete {0} on the server?", what), Tr("Delete"),
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        var prof = Active.Remote;
+        var paths = sel.Select(x => (Path: x.FullPath, IsDir: x.IsDir)).ToList();
+        RemoteRun(Tr("Working…"), async ct =>
+        {
+            foreach (var it in paths) await RemoteClient.DeleteAsync(prof, it.Path, it.IsDir, ct);
+        }, () => Active.RefreshList());
     }
 
     void ShowAbout()
@@ -213,8 +314,10 @@ public class MainForm : Form, IThemable
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        settings.LeftTabs = left.TabPaths;
-        settings.RightTabs = right.TabPaths;
+        // remote paths are only valid during the connection: a remote panel restarts in the home folder
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        settings.LeftTabs = left.Remote == null ? left.TabPaths : new List<string> { home };
+        settings.RightTabs = right.Remote == null ? right.TabPaths : new List<string> { home };
         settings.LeftActiveTab = left.ActiveTab;
         settings.RightActiveTab = right.ActiveTab;
         settings.LeftActive = Active == left;
@@ -431,6 +534,7 @@ public class MainForm : Form, IThemable
             MI(Tr("Compare files by content…"), "", CompareFiles, Glyph.CompareFiles),
             MI(Tr("Synchronize directories…"), "", Sync, Glyph.Sync),
             MI(Tr("Remote connection (SFTP / SCP)…"), "", ShowRemote, Glyph.Explorer),
+            MI(Tr("Disconnect remote panel"), "", Disconnect, Glyph.Close),
             MI(Tr("Disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
             MI(Tr("Calculate folder sizes"), "Alt+Shift+Enter", () => Active.CalcAllSizes()),
             MI(Tr("Quick filter"), "Ctrl+F", () => Active.ShowFilter(), Glyph.Filter),
@@ -547,8 +651,6 @@ public class MainForm : Form, IThemable
         B("Terminal", Tr("Open command prompt here"), OpenCmd, Glyph.Terminal, iconOnly: true);
         B("Explorer", Tr("Open current folder in Explorer"), OpenExplorer, Glyph.Explorer, iconOnly: true);
 
-        var about = B("About", Tr("Version and author"), ShowAbout, Glyph.Info);
-        about.Alignment = ToolStripItemAlignment.Right;
         tbTheme = B(Tr("Dark"), Tr("Switch to dark mode (Ctrl+Shift+D)"), ToggleTheme, Glyph.Moon, IconTint.Amber);
         tbTheme.Alignment = ToolStripItemAlignment.Right;
         return ts;
@@ -603,6 +705,7 @@ public class MainForm : Form, IThemable
     // =====================================================================
     void View()
     {
+        if (RemoteBlocked("View")) return;
         var f = Active.FocusedItem;
         if (f == null) return;
         if (f.IsDir)
@@ -616,6 +719,7 @@ public class MainForm : Form, IThemable
 
     void Edit()
     {
+        if (RemoteBlocked("Edit")) return;
         var f = Active.FocusedItem;
         if (f == null || f.IsDir) return;
         OpenInEditor(f.FullPath);
@@ -636,6 +740,7 @@ public class MainForm : Form, IThemable
 
     void OpenWith()
     {
+        if (RemoteBlocked("Open with…")) return;
         var f = Active.FocusedItem;
         if (f == null || f.IsDir) return;
         Native.ShellVerb(Handle, f.FullPath, "openas");
@@ -643,6 +748,7 @@ public class MainForm : Form, IThemable
 
     void Properties()
     {
+        if (RemoteBlocked("Properties")) return;
         var f = Active.FocusedItem;
         string p = f == null || f.IsParent ? Active.CurrentPath : f.FullPath;
         Native.ShellVerb(Handle, p, "properties");
@@ -650,6 +756,7 @@ public class MainForm : Form, IThemable
 
     void NewFile()
     {
+        if (RemoteBlocked("New file…")) return;
         var name = InputDialog.Show(this, Tr("New file"), Tr("File name:"), Tr("New Text Document.txt"), true);
         if (string.IsNullOrWhiteSpace(name)) return;
         var p = Path.Combine(Active.CurrentPath, name.Trim());
@@ -664,6 +771,7 @@ public class MainForm : Form, IThemable
 
     void MakeDir()
     {
+        if (Active.Remote != null) { RemoteMakeDir(); return; }
         var name = InputDialog.Show(this, Tr("New folder"), Tr("Folder name (use \\ to create nested folders):"), "New Folder");
         if (string.IsNullOrWhiteSpace(name)) return;
         try
@@ -677,6 +785,7 @@ public class MainForm : Form, IThemable
 
     void Rename()
     {
+        if (Active.Remote != null) { RemoteRename(); return; }
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
         if (sel.Count > 1) { MultiRename(); return; }
@@ -705,6 +814,7 @@ public class MainForm : Form, IThemable
 
     void CopyMove(bool move)
     {
+        if (left.Remote != null || right.Remote != null) { RemoteCopy(move); return; }
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
         string verb = move ? Tr("Move") : Tr("Copy");
@@ -732,6 +842,7 @@ public class MainForm : Form, IThemable
 
     void Delete(bool permanent)
     {
+        if (Active.Remote != null) { RemoteDelete(); return; }
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
         var paths = sel.Select(x => x.FullPath).ToList();
@@ -752,6 +863,7 @@ public class MainForm : Form, IThemable
 
     void Pack()
     {
+        if (RemoteBlocked("Pack to ZIP…")) return;
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
         string name = sel.Count == 1 ? sel[0].BaseName : Util.TabTitle(Active.CurrentPath).Trim('\\', ':');
@@ -766,6 +878,7 @@ public class MainForm : Form, IThemable
 
     void Unpack()
     {
+        if (RemoteBlocked("Unpack ZIP…")) return;
         var sel = Active.GetSelected().Where(x => !x.IsDir).ToList();
         var zips = sel.Where(x => x.Ext.Equals("zip", StringComparison.OrdinalIgnoreCase)).ToList();
         if (zips.Count == 0 && sel.Count == 1) zips = sel; // try any single file (jar, nupkg, docx …)
@@ -804,6 +917,7 @@ public class MainForm : Form, IThemable
 
     void UnpackTar()
     {
+        if (RemoteBlocked("Unpack TAR / TGZ…")) return;
         var archives = Active.GetSelected().Where(x => !x.IsDir && IsTarName(x.Name)).ToList();
         if (archives.Count == 0) { Err(Tr("Select one or more TAR or TGZ archives.")); return; }
         string def = archives.Count == 1 ? Path.Combine(Other.CurrentPath, StripTarName(archives[0].Name)) : Other.CurrentPath;
@@ -815,6 +929,7 @@ public class MainForm : Form, IThemable
 
     void Encrypt()
     {
+        if (RemoteBlocked("Encrypt…")) return;
         var files = Active.GetSelected().Where(x => !x.IsDir).ToList();
         if (files.Count == 0) { Err(Tr("Select one or more files.")); return; }
         string pw = PasswordDialog.Show(this, Tr("Encrypt"), Tr("Password for encryption:"), true);
@@ -824,6 +939,7 @@ public class MainForm : Form, IThemable
 
     void Decrypt()
     {
+        if (RemoteBlocked("Decrypt…")) return;
         var files = Active.GetSelected().Where(x => !x.IsDir).ToList();
         if (files.Count == 0) { Err(Tr("Select one or more files.")); return; }
         string pw = PasswordDialog.Show(this, Tr("Decrypt"), Tr("Password for decryption:"), false);
@@ -833,6 +949,7 @@ public class MainForm : Form, IThemable
 
     void Checksum()
     {
+        if (RemoteBlocked("Checksums…")) return;
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
         new ChecksumForm(sel.Select(x => x.FullPath).ToList()).Show(this);
@@ -843,6 +960,7 @@ public class MainForm : Form, IThemable
     // =====================================================================
     void ClipboardSet(bool cut)
     {
+        if (RemoteBlocked("Copy to clipboard")) return;
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
         var sc = new StringCollection();
@@ -855,6 +973,7 @@ public class MainForm : Form, IThemable
 
     void ClipboardPaste()
     {
+        if (RemoteBlocked("Paste from clipboard")) return;
         if (!Clipboard.ContainsFileDropList()) return;
         var files = Clipboard.GetFileDropList().Cast<string>().ToList();
         bool move = false;
@@ -884,6 +1003,7 @@ public class MainForm : Form, IThemable
     // =====================================================================
     void CompareDirs()
     {
+        if (RemoteBlocked("Compare directories")) return;
         var L = left.AllItems.Where(x => !x.IsDir).ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
         var R = right.AllItems.Where(x => !x.IsDir).ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
         var ml = new Dictionary<string, CompareMark>(StringComparer.OrdinalIgnoreCase);
@@ -914,6 +1034,7 @@ public class MainForm : Form, IThemable
 
     void CompareFiles()
     {
+        if (RemoteBlocked("Compare files by content…")) return;
         string a = null, b = null;
         var sel = Active.GetSelected().Where(x => !x.IsDir).ToList();
         if (sel.Count >= 2) { a = sel[0].FullPath; b = sel[1].FullPath; }
@@ -928,10 +1049,15 @@ public class MainForm : Form, IThemable
         new FileCompareForm(a, b).Show(this);
     }
 
-    void Sync() => new SyncForm(left.CurrentPath, right.CurrentPath, RefreshBoth).Show(this);
+    void Sync()
+    {
+        if (RemoteBlocked("Synchronize directories…")) return;
+        new SyncForm(left.CurrentPath, right.CurrentPath, RefreshBoth).Show(this);
+    }
 
     void TreeSize()
     {
+        if (RemoteBlocked("Disk usage (TreeSize)…")) return;
         var f = Active.FocusedItem;
         string path = f is { IsDir: true, IsParent: false } && Active.GetSelected().Count <= 1 ? f.FullPath : Active.CurrentPath;
         var target = Active;
@@ -946,6 +1072,7 @@ public class MainForm : Form, IThemable
 
     void Search()
     {
+        if (RemoteBlocked("Find files…")) return;
         var target = Active;
         new SearchForm(Active.CurrentPath, (dir, name) =>
         {
@@ -958,6 +1085,7 @@ public class MainForm : Form, IThemable
 
     void MultiRename()
     {
+        if (RemoteBlocked("Multi-Rename tool…")) return;
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
         using var f = new MultiRenameForm(sel.Select(x => x.FullPath).ToList());
@@ -967,6 +1095,7 @@ public class MainForm : Form, IThemable
 
     void Swap()
     {
+        if (RemoteBlocked("Swap panels")) return;
         string a = left.CurrentPath, b = right.CurrentPath;
         left.Navigate(b);
         right.Navigate(a);
@@ -974,6 +1103,7 @@ public class MainForm : Form, IThemable
 
     void OpenInSide(FilePanel target)
     {
+        if (RemoteBlocked("Open folder in left panel")) return;
         var src = target == left ? right : left;
         var f = src.FocusedItem;
         string p = f != null && f.IsDir && !f.IsParent && src == Active ? f.FullPath : src.CurrentPath;
@@ -1047,6 +1177,7 @@ public class MainForm : Form, IThemable
 
     void OpenExplorer()
     {
+        if (RemoteBlocked("Open in Explorer")) return;
         var f = Active.FocusedItem;
         try
         {
@@ -1063,11 +1194,13 @@ public class MainForm : Form, IThemable
 
     void OpenCmd()
     {
+        if (RemoteBlocked("Command prompt here")) return;
         try { StartIn("cmd.exe"); } catch (Exception ex) { Err(ex.Message); }
     }
 
     void OpenPowerShell()
     {
+        if (RemoteBlocked("PowerShell here")) return;
         try { StartIn("pwsh.exe"); }
         catch
         {
@@ -1077,6 +1210,7 @@ public class MainForm : Form, IThemable
 
     void OpenTerminal()
     {
+        if (RemoteBlocked("Windows Terminal here")) return;
         try { StartIn("wt.exe", $"-d \"{Active.CurrentPath}\""); }
         catch { OpenPowerShell(); }
     }
@@ -1118,6 +1252,7 @@ public class MainForm : Form, IThemable
 
     void RunCommand(string cmd)
     {
+        if (RemoteBlocked("Command line")) return;
         cmd = cmd.Trim();
         if (cmd == "") return;
         cmdHistory.Remove(cmd);

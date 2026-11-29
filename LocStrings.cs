@@ -476,5 +476,20 @@ static class LocStrings
         De["Uses the OpenSSH client of Windows (sftp, scp). Only key-file or ssh-agent logins are supported. Existing local files with the same name are overwritten on download."] = "Verwendet den OpenSSH-Client von Windows (sftp, scp). Nur Anmeldung mit Schlüsseldatei oder ssh-agent wird unterstützt. Vorhandene lokale Dateien mit gleichem Namen werden beim Herunterladen überschrieben.";
         De["The OpenSSH client (ssh, sftp, scp) was not found. Install 'OpenSSH Client' under Windows optional features."] = "Der OpenSSH-Client (ssh, sftp, scp) wurde nicht gefunden. Installiere „OpenSSH-Client“ unter den optionalen Windows-Features.";
         De["Remote operation failed."] = "Der Remote-Vorgang ist fehlgeschlagen.";
+        De["{0} is not available while a remote panel is open."] = "{0} ist nicht verfügbar, solange ein Remote-Fenster geöffnet ist.";
+        De["Disconnect remote panel"] = "Remote-Verbindung trennen";
+        De["No remote connection is open."] = "Keine Remote-Verbindung geöffnet.";
+        De["Moving between a remote panel and a local folder is not supported yet. Use F5 to copy."] = "Verschieben zwischen Remote und lokal ist noch nicht unterstützt. Verwende F5 zum Kopieren.";
+        De["Copying between two remote folders is not supported yet."] = "Kopieren zwischen zwei Remote-Ordnern ist noch nicht unterstützt.";
+        De["A remote operation is already running."] = "Eine Remote-Operation läuft bereits.";
+        De["Select exactly one item to rename."] = "Bitte genau ein Element zum Umbenennen auswählen.";
+        De["Command line"] = "Befehlszeile";
+        De["Remote files cannot be opened directly. Select them and press F5 to download first."] = "Remote-Dateien können nicht direkt geöffnet werden. Auswählen und zuerst mit F5 herunterladen.";
+        De["Remote: {0}"] = "Remote: {0}";
+        De["The host key is not trusted. Connect once with ssh (for example: ssh user@host), compare the fingerprint with the server, then try again. A changed host key is refused on purpose."] = "Der Host-Schlüssel ist nicht vertrauenswürdig. Verbinde dich einmal mit ssh (z. B. ssh benutzer@host), vergleiche den Fingerprint mit dem Server und versuche es dann erneut. Ein geänderter Host-Schlüssel wird absichtlich abgelehnt.";
+        De["Login was refused. Check the user name and the key file (password logins are not supported)."] = "Anmeldung abgelehnt. Prüfe Benutzername und Schlüsseldatei (Passwort-Anmeldung wird nicht unterstützt).";
+        De["Start folder on the server:"] = "Startordner auf dem Server:";
+        De["Uses the OpenSSH client of Windows (sftp, scp). Only key-file or ssh-agent logins are supported. Unknown host keys are refused until the host has been connected once with ssh."] = "Verwendet den OpenSSH-Client von Windows (sftp, scp). Nur Anmeldung mit Schlüsseldatei oder ssh-agent wird unterstützt. Unbekannte Host-Schlüssel werden abgelehnt, bis der Host einmal mit ssh verbunden wurde.";
+        De["Host"] = "Host";
     }
 }

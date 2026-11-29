@@ -390,13 +390,22 @@ public class FilePanel : UserControl, IThemable
         UpdateDriveInfo();
     }
 
-    void GoDrive(string root) =>
+    void GoDrive(string root)
+    {
+        Remote = null;   // a drive button always returns to local folders
         Navigate(lastPathPerDrive.TryGetValue(root, out var p) && Directory.Exists(p) ? p : root);
+    }
 
     async void UpdateDriveInfo()
     {
         string path = CurrentPath;
         if (path == "") return;
+        if (Remote != null)
+        {
+            foreach (ToolStripItem i in driveBar.Items) if (i is ToolStripButton rb) rb.Checked = false;
+            if (!IsDisposed) freeLabel.Text = remoteLabel;
+            return;
+        }
         string root = Path.GetPathRoot(path) ?? "";
         foreach (ToolStripItem i in driveBar.Items)
             if (i is ToolStripButton b) b.Checked = string.Equals((string)b.Tag, root, StringComparison.OrdinalIgnoreCase);
@@ -418,9 +427,9 @@ public class FilePanel : UserControl, IThemable
     // =====================================================================
     public async void Navigate(string path, bool addHistory = true, string focusName = null, bool fallback = false)
     {
-        path = Util.NormalizePath(path);
+        path = Remote != null ? path : Util.NormalizePath(path);
         if (path == null || Current == null) return;
-        if (File.Exists(path))
+        if (Remote == null && File.Exists(path))
         {
             focusName = Path.GetFileName(path);
             path = Path.GetDirectoryName(path);
@@ -432,7 +441,7 @@ public class FilePanel : UserControl, IThemable
         List<FileItem> result = null;
         string error = null;
         UseWaitCursor = true;
-        try { result = await Task.Run(() => ReadDir(path)); }
+        try { result = await ListAsync(path); }
         catch (Exception ex) { error = ex.Message; }
         if (ver != navVersion || IsDisposed) return;
         UseWaitCursor = false;
@@ -440,7 +449,7 @@ public class FilePanel : UserControl, IThemable
 
         if (error != null)
         {
-            if (fallback)
+            if (fallback && Remote == null)
             {
                 string p = path;
                 while ((p = Path.GetDirectoryName(p)) != null)
@@ -498,7 +507,7 @@ public class FilePanel : UserControl, IThemable
         if (path == "" || navigating) return;
         int ver = ++refreshVersion;
         List<FileItem> result;
-        try { result = await Task.Run(() => ReadDir(path)); }
+        try { result = await ListAsync(path); }
         catch
         {
             if (ver == refreshVersion && !navigating) Navigate(path, false, null, true);
@@ -521,6 +530,51 @@ public class FilePanel : UserControl, IThemable
         int top = items.Count > 0 ? Native.GetTopIndex(LV) : -1;
         all = result;
         Rebuild(focus, sel, focusIdx, top);
+    }
+
+    /// <summary>Set while this panel shows a folder on a remote server (SFTP / SCP); null for local folders.</summary>
+    public RemoteProfile Remote { get; private set; }
+    string remoteLabel = "";
+
+    /// <summary>Shows <paramref name="path"/> on the remote server. The connection must already be tested.</summary>
+    public void EnterRemote(RemoteProfile p, string path)
+    {
+        Remote = p;
+        remoteLabel = Fmt("Remote: {0}", (string.IsNullOrWhiteSpace(p.User) ? "" : p.User + "@") + p.Host);
+        Navigate(string.IsNullOrWhiteSpace(path) ? "." : path, true, null, false);
+    }
+
+    /// <summary>Returns this panel to the local file system (home folder).</summary>
+    public void LeaveRemote()
+    {
+        if (Remote == null) return;
+        Remote = null;
+        remoteLabel = "";
+        Navigate(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), true, null, true);
+    }
+
+    Task<List<FileItem>> ListAsync(string path) =>
+        Remote != null ? ReadRemote(Remote, path) : Task.Run(() => ReadDir(path));
+
+    static async Task<List<FileItem>> ReadRemote(RemoteProfile p, string path)
+    {
+        var entries = await RemoteClient.ListAsync(p, path, CancellationToken.None);
+        var list = new List<FileItem>();
+        if (path != "/")
+            list.Add(new FileItem { Name = "..", IsParent = true, IsDir = true, FullPath = RemoteClient.RemoteParent(path) });
+        foreach (var e in entries)
+        {
+            if (!ShowHidden && e.Name.StartsWith('.')) continue;
+            list.Add(new FileItem
+            {
+                Name = e.Name,
+                FullPath = RemoteClient.RemoteJoin(path, e.Name),
+                IsDir = e.IsDir,
+                Size = e.IsDir ? -1 : e.Size,
+                Modified = e.Modified
+            });
+        }
+        return list;
     }
 
     static List<FileItem> ReadDir(string path)
@@ -589,6 +643,7 @@ public class FilePanel : UserControl, IThemable
     {
         watcher?.Dispose();
         watcher = null;
+        if (Remote != null) return;   // no file system watcher for remote folders
         try
         {
             watcher = new FileSystemWatcher(CurrentPath)
@@ -643,6 +698,9 @@ public class FilePanel : UserControl, IThemable
         if (it == null) return;
         if (it.IsParent) GoUp();
         else if (it.IsDir) Navigate(it.FullPath);
+        else if (Remote != null)
+            MessageBox.Show(FindForm(), Tr("Remote files cannot be opened directly. Select them and press F5 to download first."),
+                "File Commander", MessageBoxButtons.OK, MessageBoxIcon.Information);
         else Util.ShellOpen(it.FullPath, CurrentPath, FindForm());
     }
 

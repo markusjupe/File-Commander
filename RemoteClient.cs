@@ -162,7 +162,7 @@ public static class RemoteClient
         var a = new List<string>
         {
             "-o", "BatchMode=yes",
-            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "StrictHostKeyChecking=yes",
             "-o", "ConnectTimeout=20",
             "-P", p.Port.ToString(CultureInfo.InvariantCulture)
         };
@@ -183,7 +183,7 @@ public static class RemoteClient
         args.Add("-");
         args.Add(Target(p));
         var r = await RunAsync("sftp", args, batch, ct);
-        if (r.Code != 0) throw new RemoteException(LastLine(r.Err, r.Out));
+        if (r.Code != 0) throw new RemoteException(Explain(r.Err, r.Out));
         return r.Out;
     }
 
@@ -192,7 +192,20 @@ public static class RemoteClient
         var args = BaseArgs(p);
         args.AddRange(extra);
         var r = await RunAsync("scp", args, null, ct);
-        if (r.Code != 0) throw new RemoteException(LastLine(r.Err, r.Out));
+        if (r.Code != 0) throw new RemoteException(Explain(r.Err, r.Out));
+    }
+
+    /// <summary>Turns typical OpenSSH failures into a message the user can act on; otherwise the last line of output.</summary>
+    static string Explain(string err, string output)
+    {
+        string all = err + "\n" + output;
+        if (all.Contains("Host key verification failed", StringComparison.OrdinalIgnoreCase) ||
+            all.Contains("No ECDSA host key", StringComparison.OrdinalIgnoreCase) ||
+            all.Contains("REMOTE HOST IDENTIFICATION HAS CHANGED", StringComparison.OrdinalIgnoreCase))
+            return Tr("The host key is not trusted. Connect once with ssh (for example: ssh user@host), compare the fingerprint with the server, then try again. A changed host key is refused on purpose.");
+        if (all.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
+            return Tr("Login was refused. Check the user name and the key file (password logins are not supported).");
+        return LastLine(err, output);
     }
 
     static string LastLine(string err, string output)
