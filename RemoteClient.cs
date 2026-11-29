@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace FileCommander;
@@ -14,6 +15,13 @@ public sealed class RemoteProfile
     public string User { get; set; } = "";
     public string KeyFile { get; set; } = "";
     public string RemotePath { get; set; } = ".";
+
+    /// <summary>Password login is used (the password is asked for each connection and never saved).</summary>
+    public bool PasswordLogin { get; set; }
+
+    /// <summary>The password for this session. Kept in memory only, never written to settings.</summary>
+    [JsonIgnore]
+    public string Password { get; set; }
 
     public bool IsScp => string.Equals(Protocol, "SCP", StringComparison.OrdinalIgnoreCase);
 }
@@ -40,6 +48,9 @@ public sealed class RemoteException : Exception
 /// </summary>
 public static class RemoteClient
 {
+    /// <summary>Environment variable that carries the password to the askpass helper mode of the app.</summary>
+    public const string AskpassVariable = "FC_ASKPASS_SECRET";
+
     static readonly Regex ListLine = new(
         @"^([-dlcbps][-rwxsStT]{9})\s+\d+\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2}))\s+(.+)$",
         RegexOptions.Compiled);
@@ -161,11 +172,21 @@ public static class RemoteClient
     {
         var a = new List<string>
         {
-            "-o", "BatchMode=yes",
             "-o", "StrictHostKeyChecking=yes",
             "-o", "ConnectTimeout=20",
             "-P", p.Port.ToString(CultureInfo.InvariantCulture)
         };
+        if (p.PasswordLogin)
+        {
+            // password is handed over through SSH_ASKPASS (see RunAsync); keys are still tried first
+            a.AddRange(new[] { "-o", "PreferredAuthentications=publickey,keyboard-interactive,password", "-o", "NumberOfPasswordPrompts=1" });
+        }
+        else
+        {
+            // key or agent only: BatchMode means ssh never asks anything interactively
+            a.AddRange(new[] { "-o", "BatchMode=yes", "-o", "PreferredAuthentications=publickey",
+                               "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no" });
+        }
         if (!string.IsNullOrWhiteSpace(p.KeyFile)) { a.Add("-i"); a.Add(p.KeyFile); }
         return a;
     }
@@ -182,7 +203,7 @@ public static class RemoteClient
         args.Add("-b");
         args.Add("-");
         args.Add(Target(p));
-        var r = await RunAsync("sftp", args, batch, ct);
+        var r = await RunAsync("sftp", args, batch, ct, p);
         if (r.Code != 0) throw new RemoteException(Explain(r.Err, r.Out));
         return r.Out;
     }
@@ -191,7 +212,7 @@ public static class RemoteClient
     {
         var args = BaseArgs(p);
         args.AddRange(extra);
-        var r = await RunAsync("scp", args, null, ct);
+        var r = await RunAsync("scp", args, null, ct, p);
         if (r.Code != 0) throw new RemoteException(Explain(r.Err, r.Out));
     }
 
@@ -204,7 +225,7 @@ public static class RemoteClient
             all.Contains("REMOTE HOST IDENTIFICATION HAS CHANGED", StringComparison.OrdinalIgnoreCase))
             return Tr("The host key is not trusted. Connect once with ssh (for example: ssh user@host), compare the fingerprint with the server, then try again. A changed host key is refused on purpose.");
         if (all.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
-            return Tr("Login was refused. Check the user name and the key file (password logins are not supported).");
+            return Tr("Login was refused. Check the user name, the password or the key file.");
         return LastLine(err, output);
     }
 
@@ -218,8 +239,16 @@ public static class RemoteClient
         return Tr("Remote operation failed.");
     }
 
-    static async Task<(int Code, string Out, string Err)> RunAsync(string exe, IList<string> args, string stdin, CancellationToken ct)
+    /// <summary>
+    /// Runs ssh, sftp or scp. For password logins ssh asks this program (SSH_ASKPASS) for the password;
+    /// the program is the app itself in askpass mode (see Program.cs). The password travels only in the
+    /// environment of the ssh process, never on the command line or in a file.
+    /// </summary>
+    static async Task<(int Code, string Out, string Err)> RunAsync(string exe, IList<string> args, string stdin,
+        CancellationToken ct, RemoteProfile p)
     {
+        if (p != null && p.PasswordLogin && string.IsNullOrEmpty(p.Password))
+            throw new RemoteException(Tr("Enter the password to connect."));
         var psi = new ProcessStartInfo(exe)
         {
             UseShellExecute = false,
@@ -231,6 +260,12 @@ public static class RemoteClient
             StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (p != null && p.PasswordLogin)
+        {
+            psi.Environment["SSH_ASKPASS"] = Environment.ProcessPath!;
+            psi.Environment["SSH_ASKPASS_REQUIRE"] = "force";   // use the askpass program even without a console
+            psi.Environment[AskpassVariable] = p.Password;
+        }
 
         Process proc;
         try { proc = Process.Start(psi)!; }

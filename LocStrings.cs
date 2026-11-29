@@ -491,5 +491,12 @@ static class LocStrings
         De["Start folder on the server:"] = "Startordner auf dem Server:";
         De["Uses the OpenSSH client of Windows (sftp, scp). Only key-file or ssh-agent logins are supported. Unknown host keys are refused until the host has been connected once with ssh."] = "Verwendet den OpenSSH-Client von Windows (sftp, scp). Nur Anmeldung mit Schlüsseldatei oder ssh-agent wird unterstützt. Unbekannte Host-Schlüssel werden abgelehnt, bis der Host einmal mit ssh verbunden wurde.";
         De["Host"] = "Host";
+        De["&Remote"] = "&Remote";
+        De["Connect (SFTP / SCP)…"] = "Verbinden (SFTP / SCP)…";
+        De["Login"] = "Anmeldung";
+        De["Ask for password (not saved)"] = "Passwort abfragen (nicht gespeichert)";
+        De["Password for the server (kept only while connected):"] = "Passwort für den Server (nur während der Verbindung im Speicher):";
+        De["Enter the password to connect."] = "Bitte das Passwort für die Verbindung eingeben.";
+        De["Login was refused. Check the user name, the password or the key file."] = "Anmeldung abgelehnt. Prüfe Benutzername, Passwort oder Schlüsseldatei.";
     }
 }

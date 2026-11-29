@@ -533,8 +533,6 @@ public class MainForm : Form, IThemable
             MI(Tr("Multi-Rename tool…"), "Ctrl+M", MultiRename, Glyph.Rename),
             MI(Tr("Compare files by content…"), "", CompareFiles, Glyph.CompareFiles),
             MI(Tr("Synchronize directories…"), "", Sync, Glyph.Sync),
-            MI(Tr("Remote connection (SFTP / SCP)…"), "", ShowRemote, Glyph.Explorer),
-            MI(Tr("Disconnect remote panel"), "", Disconnect, Glyph.Close),
             MI(Tr("Disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
             MI(Tr("Calculate folder sizes"), "Alt+Shift+Enter", () => Active.CalcAllSizes()),
             MI(Tr("Quick filter"), "Ctrl+F", () => Active.ShowFilter(), Glyph.Filter),
@@ -550,6 +548,13 @@ public class MainForm : Form, IThemable
             MI(Tr("Command prompt here"), "", OpenCmd, Glyph.Terminal),
             MI(Tr("PowerShell here"), "", OpenPowerShell, Glyph.Terminal),
             MI(Tr("Windows Terminal here"), "", OpenTerminal, Glyph.Terminal)
+        });
+
+        var remote = new ToolStripMenuItem(Tr("&Remote"));
+        remote.DropDownItems.AddRange(new ToolStripItem[]
+        {
+            MI(Tr("Connect (SFTP / SCP)…"), "", ShowRemote, Glyph.Explorer),
+            MI(Tr("Disconnect remote panel"), "", Disconnect, Glyph.Close)
         });
 
         var view = new ToolStripMenuItem(Tr("&View"));
@@ -598,7 +603,7 @@ public class MainForm : Form, IThemable
             MI(Tr("About File Commander"), "", ShowAbout, Glyph.Info)
         });
 
-        ms.Items.AddRange(new ToolStripItem[] { file, mark, cmds, view, opts, help });
+        ms.Items.AddRange(new ToolStripItem[] { file, mark, cmds, remote, view, opts, help });
         return ms;
     }
 
