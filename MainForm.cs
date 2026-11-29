@@ -161,6 +161,14 @@ public class MainForm : Form, IThemable
             f.Chosen.PerformClick();
     }
 
+    /// <summary>Commands → Remote connection (SFTP / SCP): browse a server; the local selection is what gets uploaded.</summary>
+    void ShowRemote()
+    {
+        var local = Active.GetSelected().Select(x => x.FullPath).ToList();
+        using var f = new RemoteForm(settings, Active.CurrentPath, local, RefreshBoth);
+        f.ShowDialog(this);
+    }
+
     void ShowAbout()
     {
         using var f = new AboutForm();
@@ -381,6 +389,12 @@ public class MainForm : Form, IThemable
             new ToolStripSeparator(),
             MI(Tr("Pack to ZIP…"), "Alt+F5", Pack, Glyph.Zip),
             MI(Tr("Unpack ZIP…"), "Alt+F9", Unpack, Glyph.Unzip),
+            MI(Tr("Pack to TAR…"), "", () => PackArchive(false), Glyph.Zip),
+            MI(Tr("Pack to TAR.GZ…"), "", () => PackArchive(true), Glyph.Zip),
+            MI(Tr("Unpack TAR / TGZ…"), "", UnpackTar, Glyph.Unzip),
+            new ToolStripSeparator(),
+            MI(Tr("Encrypt…"), "", Encrypt, ''),
+            MI(Tr("Decrypt…"), "", Decrypt, ''),
             MI(Tr("Checksums (MD5/SHA)…"), "", Checksum, Glyph.Checksum),
             new ToolStripSeparator(),
             MI(Tr("Properties"), "Alt+Enter", Properties, Glyph.Info),
@@ -416,6 +430,7 @@ public class MainForm : Form, IThemable
             MI(Tr("Multi-Rename tool…"), "Ctrl+M", MultiRename, Glyph.Rename),
             MI(Tr("Compare files by content…"), "", CompareFiles, Glyph.CompareFiles),
             MI(Tr("Synchronize directories…"), "", Sync, Glyph.Sync),
+            MI(Tr("Remote connection (SFTP / SCP)…"), "", ShowRemote, Glyph.Explorer),
             MI(Tr("Disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
             MI(Tr("Calculate folder sizes"), "Alt+Shift+Enter", () => Active.CalcAllSizes()),
             MI(Tr("Quick filter"), "Ctrl+F", () => Active.ShowFilter(), Glyph.Filter),
@@ -565,6 +580,12 @@ public class MainForm : Form, IThemable
             new ToolStripSeparator(),
             MI(Tr("Pack to ZIP…"), "Alt+F5", Pack, Glyph.Zip),
             MI(Tr("Unpack ZIP…"), "Alt+F9", Unpack, Glyph.Unzip),
+            MI(Tr("Pack to TAR…"), "", () => PackArchive(false), Glyph.Zip),
+            MI(Tr("Pack to TAR.GZ…"), "", () => PackArchive(true), Glyph.Zip),
+            MI(Tr("Unpack TAR / TGZ…"), "", UnpackTar, Glyph.Unzip),
+            new ToolStripSeparator(),
+            MI(Tr("Encrypt…"), "", Encrypt, ''),
+            MI(Tr("Decrypt…"), "", Decrypt, ''),
             MI(Tr("Checksums…"), "", Checksum, Glyph.Checksum),
             MI(Tr("Calculate folder size"), "Space", () => { var f = Active.FocusedItem; if (f is { IsDir: true }) Active.CalcSize(f); }),
             MI(Tr("Analyze disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
@@ -754,6 +775,60 @@ public class MainForm : Form, IThemable
         if (string.IsNullOrWhiteSpace(dest)) return;
         dest = Path.GetFullPath(Path.Combine(Active.CurrentPath, dest.Trim().Trim('"')));
         FileOperation.Start(this, OpKind.Unpack, zips.Select(x => x.FullPath).ToList(), dest, null, RefreshBoth);
+    }
+
+    static bool IsTarName(string name) =>
+        name.EndsWith(".tar", StringComparison.OrdinalIgnoreCase) ||
+        name.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) ||
+        name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase);
+
+    static string StripTarName(string name) =>
+        name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ? name[..^7] :
+        name.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".tar", StringComparison.OrdinalIgnoreCase) ? name[..^4] :
+        name;
+
+    void PackArchive(bool gz)
+    {
+        var sel = Active.GetSelected();
+        if (sel.Count == 0) return;
+        string name = sel.Count == 1 ? sel[0].BaseName : Util.TabTitle(Active.CurrentPath).Trim('\\', ':');
+        if (string.IsNullOrWhiteSpace(name)) name = "archive";
+        var dest = InputDialog.Show(this, gz ? Tr("Pack to TAR.GZ") : Tr("Pack to TAR"), Fmt("Pack {0} into:", Describe(sel)),
+            Path.Combine(Other.CurrentPath, name + (gz ? ".tar.gz" : ".tar")));
+        if (string.IsNullOrWhiteSpace(dest)) return;
+        dest = Path.GetFullPath(Path.Combine(Active.CurrentPath, dest.Trim().Trim('"')));
+        if (File.Exists(dest) && MessageBox.Show(this, Fmt("{0}\nalready exists. Overwrite?", dest), Tr("Pack"),
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        FileOperation.Start(this, gz ? OpKind.PackTarGz : OpKind.PackTar, sel.Select(x => x.FullPath).ToList(), dest, null, RefreshBoth);
+    }
+
+    void UnpackTar()
+    {
+        var archives = Active.GetSelected().Where(x => !x.IsDir && IsTarName(x.Name)).ToList();
+        if (archives.Count == 0) { Err(Tr("Select one or more TAR or TGZ archives.")); return; }
+        string def = archives.Count == 1 ? Path.Combine(Other.CurrentPath, StripTarName(archives[0].Name)) : Other.CurrentPath;
+        var dest = InputDialog.Show(this, Tr("Unpack"), Fmt("Unpack {0} to folder:", Describe(archives)), def);
+        if (string.IsNullOrWhiteSpace(dest)) return;
+        dest = Path.GetFullPath(Path.Combine(Active.CurrentPath, dest.Trim().Trim('"')));
+        FileOperation.Start(this, OpKind.UnpackTar, archives.Select(x => x.FullPath).ToList(), dest, null, RefreshBoth);
+    }
+
+    void Encrypt()
+    {
+        var files = Active.GetSelected().Where(x => !x.IsDir).ToList();
+        if (files.Count == 0) { Err(Tr("Select one or more files.")); return; }
+        string pw = PasswordDialog.Show(this, Tr("Encrypt"), Tr("Password for encryption:"), true);
+        if (pw == null) return;
+        FileOperation.Start(this, OpKind.Encrypt, files.Select(x => x.FullPath).ToList(), null, null, RefreshBoth, pw);
+    }
+
+    void Decrypt()
+    {
+        var files = Active.GetSelected().Where(x => !x.IsDir).ToList();
+        if (files.Count == 0) { Err(Tr("Select one or more files.")); return; }
+        string pw = PasswordDialog.Show(this, Tr("Decrypt"), Tr("Password for decryption:"), false);
+        if (pw == null) return;
+        FileOperation.Start(this, OpKind.Decrypt, files.Select(x => x.FullPath).ToList(), null, null, RefreshBoth, pw);
     }
 
     void Checksum()

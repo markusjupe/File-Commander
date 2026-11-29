@@ -21,6 +21,7 @@ public class AppSettings
     public bool Maximized { get; set; }
     public string Language { get; set; }   // "en" | "de"; null = follow Windows
     public float FontSize { get; set; } = 9f;   // UI font size in points (8-12)
+    public RemoteProfile Remote { get; set; } = new();   // last SFTP / SCP connection
 
     public static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FileCommander", "settings.json");

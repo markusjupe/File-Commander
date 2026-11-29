@@ -1,9 +1,10 @@
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO.Compression;
 
 namespace FileCommander;
 
-public enum OpKind { Copy, Move, Delete, Pack, Unpack }
+public enum OpKind { Copy, Move, Delete, Pack, Unpack, PackTar, PackTarGz, UnpackTar, Encrypt, Decrypt }
 
 /// <summary>
 /// Background file operation (copy / move / delete / zip / unzip) with progress,
@@ -18,6 +19,7 @@ public sealed class FileOperation
     readonly string target;
     readonly string newName;
     readonly Form owner;
+    readonly string secret;   // password for Encrypt / Decrypt
     ProgressForm ui;
 
     // progress state (read by the UI timer)
@@ -32,16 +34,17 @@ public sealed class FileOperation
     bool skipAllErrors;
     int errorsSkipped;
 
-    FileOperation(Form owner, OpKind kind, IEnumerable<string> sources, string target, string newName)
+    FileOperation(Form owner, OpKind kind, IEnumerable<string> sources, string target, string newName, string secret)
     {
         this.owner = owner;
+        this.secret = secret;
         Kind = kind;
         this.sources = sources.ToList();
         this.target = target;
         this.newName = newName;
     }
 
-    public static void Start(Form owner, OpKind kind, IList<string> sources, string target, string newName, Action done)
+    public static void Start(Form owner, OpKind kind, IList<string> sources, string target, string newName, Action done, string secret = null)
     {
         if (sources == null || sources.Count == 0) return;
         if (kind is OpKind.Copy or OpKind.Move)
@@ -57,7 +60,7 @@ public sealed class FileOperation
                 }
             }
         }
-        new FileOperation(owner, kind, sources, target, newName).Run(done);
+        new FileOperation(owner, kind, sources, target, newName, secret).Run(done);
     }
 
     async void Run(Action done)
@@ -125,6 +128,21 @@ public sealed class FileOperation
 
             case OpKind.Unpack:
                 DoUnpack();
+                break;
+
+            case OpKind.PackTar:
+            case OpKind.PackTarGz:
+                try { DoPackTar(Kind == OpKind.PackTarGz); }
+                catch (OperationCanceledException) { try { File.Delete(target); } catch { } throw; }
+                break;
+
+            case OpKind.UnpackTar:
+                DoUnpackTar();
+                break;
+
+            case OpKind.Encrypt:
+            case OpKind.Decrypt:
+                DoCrypt();
                 break;
         }
     }
@@ -484,6 +502,216 @@ public sealed class FileOperation
         DoneFiles++;
     }
 
+    // =====================================================================
+    //  TAR / TAR.GZ
+    // =====================================================================
+    void DoPackTar(bool gz)
+    {
+        using var fs = new FileStream(target, FileMode.Create, FileAccess.Write);
+        Stream stream = gz ? new GZipStream(fs, CompressionLevel.Optimal, leaveOpen: true) : fs;
+        try
+        {
+            using var tw = new TarWriter(stream, TarEntryFormat.Pax, leaveOpen: true);
+            foreach (var s in sources)
+            {
+                Check();
+                string name = Path.GetFileName(s.TrimEnd('\\'));
+                if (Directory.Exists(s)) PackTarDir(tw, s, name); else PackTarFile(tw, s, name);
+            }
+        }
+        finally { if (gz) stream.Dispose(); }   // finishes the gzip stream; fs is closed by the using above
+    }
+
+    void PackTarDir(TarWriter tw, string dir, string entryName)
+    {
+        Check();
+        tw.WriteEntry(new PaxTarEntry(TarEntryType.Directory, entryName.Replace('\\', '/')));
+        string[] files = Array.Empty<string>(), dirs = Array.Empty<string>();
+        TryIO($"Read folder {dir}", () => { files = Directory.GetFiles(dir); dirs = Directory.GetDirectories(dir); });
+        foreach (var f in files) PackTarFile(tw, f, entryName + "/" + Path.GetFileName(f));
+        foreach (var d in dirs) PackTarDir(tw, d, entryName + "/" + Path.GetFileName(d));
+    }
+
+    void PackTarFile(TarWriter tw, string path, string entryName)
+    {
+        if (Util.SamePath(path, target)) return;
+        Check();
+        CurrentFile = path;
+        CurrentTarget = target + " › " + entryName;
+        FileBytes = SafeLength(path);
+        FileDone = 0;
+        long before = DoneBytes;
+        bool ok = TryIO($"Pack {path}", () =>
+        {
+            DoneBytes = before;
+            FileDone = 0;
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            tw.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, entryName.Replace('\\', '/'))
+            {
+                ModificationTime = new DateTimeOffset(File.GetLastWriteTime(path)),
+                DataStream = new ProgressReadStream(input, this)
+            });
+        });
+        if (!ok) DoneBytes = before + FileBytes;
+        DoneFiles++;
+    }
+
+    /// <summary>Read wrapper that reports progress and honours cancel/pause while a file is added to a tar.</summary>
+    sealed class ProgressReadStream : Stream
+    {
+        readonly Stream inner;
+        readonly FileOperation op;
+
+        public ProgressReadStream(Stream inner, FileOperation op) { this.inner = inner; this.op = op; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            op.Check();
+            int n = inner.Read(buffer, offset, count);
+            op.FileDone += n;
+            op.DoneBytes += n;
+            return n;
+        }
+    }
+
+    void DoUnpackTar()
+    {
+        string destRoot = Path.GetFullPath(target);
+        string rootWithSep = Util.WithSep(destRoot);
+        TryIO($"Create folder {destRoot}", () => Directory.CreateDirectory(destRoot));
+        foreach (var src in sources)
+        {
+            Check();
+            if (Directory.Exists(src)) continue;
+            Stream raw = null;
+            if (!TryIO($"Open archive {src}", () => raw = OpenTarStream(src))) continue;
+            using (raw)
+            {
+                var tr = new TarReader(raw, leaveOpen: true);
+                while (true)
+                {
+                    Check();
+                    TarEntry e = null;
+                    if (!TryIO($"Read archive {src}", () => e = tr.GetNextEntry(copyData: false))) break;
+                    if (e == null) break;
+                    ExtractTarEntry(src, e, destRoot, rootWithSep);
+                }
+            }
+        }
+    }
+
+    void ExtractTarEntry(string src, TarEntry e, string destRoot, string rootWithSep)
+    {
+        string full = Path.GetFullPath(Path.Combine(destRoot, e.Name));
+        if (!full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase)) { DoneFiles++; return; }   // path traversal guard
+        CurrentFile = src + " › " + e.Name;
+        CurrentTarget = full;
+        FileBytes = e.Length;
+        FileDone = 0;
+        if (e.EntryType == TarEntryType.Directory)
+        {
+            TryIO($"Create folder {full}", () => Directory.CreateDirectory(full));
+            DoneFiles++;
+            return;
+        }
+        // links and devices are not extracted (a link could point outside the target folder)
+        if (e.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile))
+        {
+            DoneFiles++;
+            return;
+        }
+        TryIO($"Create folder for {full}", () => Directory.CreateDirectory(Path.GetDirectoryName(full)!));
+        if (File.Exists(full))
+        {
+            var r = ResolveConflict(full, e.Length, e.ModificationTime.LocalDateTime);
+            if (r == Conflict.Skip) { DoneBytes += e.Length; DoneFiles++; return; }
+            if (r == Conflict.Rename) full = Util.UniqueName(full);
+            else TryIO($"Overwrite {full}", () => Util.ClearAttributes(full));
+        }
+        long before = DoneBytes;
+        string outPath = full;
+        bool ok = TryIO($"Extract {e.Name}", () =>
+        {
+            DoneBytes = before;
+            FileDone = 0;
+            using var o = new FileStream(outPath, FileMode.Create, FileAccess.Write);
+            if (e.DataStream != null) Pump(e.DataStream, o);
+        });
+        if (ok) { try { File.SetLastWriteTime(outPath, e.ModificationTime.LocalDateTime); } catch { } }
+        else DoneBytes = before + e.Length;
+        DoneFiles++;
+    }
+
+    /// <summary>Opens a .tar, or a .tar.gz / .tgz (detected by the gzip signature).</summary>
+    static Stream OpenTarStream(string path)
+    {
+        var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        int b1 = fs.ReadByte(), b2 = fs.ReadByte();
+        fs.Position = 0;
+        if (b1 == 0x1f && b2 == 0x8b) return new GZipStream(fs, CompressionMode.Decompress);
+        return fs;
+    }
+
+    // =====================================================================
+    //  Encrypt / decrypt
+    // =====================================================================
+    void DoCrypt()
+    {
+        foreach (var s in sources)
+        {
+            Check();
+            if (Directory.Exists(s)) continue;
+            bool hasExt = s.EndsWith(FileCrypto.Extension, StringComparison.OrdinalIgnoreCase) && s.Length > FileCrypto.Extension.Length;
+            string dst = Kind == OpKind.Encrypt ? s + FileCrypto.Extension
+                       : hasExt ? s[..^FileCrypto.Extension.Length] : s + ".dec";
+            CryptFile(s, dst);
+        }
+    }
+
+    void CryptFile(string src, string dst)
+    {
+        if (File.Exists(dst))
+        {
+            var r = ResolveConflict(dst, SafeLength(src), File.GetLastWriteTime(src));
+            if (r == Conflict.Skip) { DoneBytes += SafeLength(src); DoneFiles++; return; }
+            if (r == Conflict.Rename) dst = Util.UniqueName(dst);
+        }
+        Check();
+        CurrentFile = src;
+        CurrentTarget = dst;
+        FileBytes = SafeLength(src);
+        FileDone = 0;
+        long before = DoneBytes;
+        string outPath = dst;
+        bool opened = false;
+        bool ok = TryIO(Kind == OpKind.Encrypt ? $"Encrypt {src}" : $"Decrypt {src}", () =>
+        {
+            DoneBytes = before;
+            FileDone = 0;
+            using var input = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var output = new FileStream(outPath, FileMode.Create, FileAccess.Write);
+            opened = true;
+            Action<int> progress = n => { Check(); FileDone += n; DoneBytes += n; };
+            if (Kind == OpKind.Encrypt) FileCrypto.Encrypt(input, output, secret, progress);
+            else FileCrypto.Decrypt(input, output, secret, progress);
+        });
+        if (!ok)
+        {
+            DoneBytes = before + FileBytes;
+            if (opened) { try { File.Delete(outPath); } catch { } }   // remove a partial result, never a file we did not touch
+        }
+        DoneFiles++;
+    }
+
     void DoUnpack()
     {
         string destRoot = Path.GetFullPath(target);
@@ -620,7 +848,9 @@ public sealed class ProgressForm : Form
         OpKind.Copy => Tr("Copying"),
         OpKind.Move => Tr("Moving"),
         OpKind.Delete => Tr("Deleting"),
-        OpKind.Pack => Tr("Packing"),
+        OpKind.Pack or OpKind.PackTar or OpKind.PackTarGz => Tr("Packing"),
+        OpKind.Encrypt => Tr("Encrypting"),
+        OpKind.Decrypt => Tr("Decrypting"),
         _ => Tr("Extracting")
     };
 

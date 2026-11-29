@@ -307,7 +307,7 @@ public static class ThemeManager
     /// </summary>
     static void AttachHeaderPainter(ListView lv)
     {
-        if (headerPainted.TryGetValue(lv, out _)) return;
+        if (headerPainted.TryGetValue(lv, out _) || lv.OwnerDraw) return;   // lists that draw themselves keep their own code
         headerPainted.Add(lv, new object());
         lv.OwnerDraw = true;
         lv.DrawColumnHeader += (s, e) =>
@@ -326,9 +326,39 @@ public static class ThemeManager
                          : TextFormatFlags.Left);
             TextRenderer.DrawText(e.Graphics, e.Header.Text, lv.Font, Rectangle.Inflate(e.Bounds, -6, 0), t.Blue, flags);
         };
-        // items and sub-items keep the default drawing; OwnerDraw is only needed for the header
-        lv.DrawItem += (s, e) => e.DrawDefault = true;
-        lv.DrawSubItem += (s, e) => e.DrawDefault = true;
+        // rows: in dark mode the native selection keeps black text on the gray inactive selection,
+        // so the rows are drawn here with the theme colours (light mode keeps the native drawing)
+        lv.DrawItem += (s, e) =>
+        {
+            if (!Current.Dark) e.DrawDefault = true;
+        };
+        lv.DrawSubItem += (s, e) =>
+        {
+            var t = Current;
+            if (!t.Dark) { e.DrawDefault = true; return; }
+            bool selected = e.Item.Selected;
+            bool focusedSel = selected && lv.Focused;
+            Color back = focusedSel ? t.Accent : selected ? t.Checked
+                       : e.Item.BackColor.IsEmpty ? t.ListBack : e.Item.BackColor;
+            Color fore = focusedSel ? t.AccentFore : e.Item.ForeColor.IsEmpty ? t.ListFore : e.Item.ForeColor;
+            using (var br = new SolidBrush(back)) e.Graphics.FillRectangle(br, e.Bounds);
+
+            var r = Rectangle.Inflate(e.Bounds, -4, 0);
+            // icon of the name column
+            if (e.ColumnIndex == 0 && lv.SmallImageList != null && e.Item.ImageIndex >= 0 &&
+                e.Item.ImageIndex < lv.SmallImageList.Images.Count)
+            {
+                var img = lv.SmallImageList.Images[e.Item.ImageIndex];
+                int y = e.Bounds.Top + (e.Bounds.Height - img.Height) / 2;
+                e.Graphics.DrawImage(img, r.Left, y, img.Width, img.Height);
+                r = Rectangle.FromLTRB(r.Left + img.Width + 4, r.Top, r.Right, r.Bottom);
+            }
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+                        (e.Header.TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right
+                         : e.Header.TextAlign == HorizontalAlignment.Center ? TextFormatFlags.HorizontalCenter
+                         : TextFormatFlags.Left);
+            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, e.Item.Font ?? lv.Font, r, fore, flags);
+        };
     }
 
     public static void ApplyItems(ToolStripItemCollection items, Theme t, int px)

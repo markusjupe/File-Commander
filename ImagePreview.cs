@@ -70,7 +70,7 @@ public static class ImagePreview
         if (id != requestId || anchor.IsDisposed) return; // mouse moved on meanwhile
         var form = anchor.FindForm();
         if (form == null || !form.Visible) return;
-        popup ??= new PreviewPopup();
+        if (popup == null || popup.IsDisposed) popup = new PreviewPopup();   // may have been disposed with its owner
         string info = entry.Info ?? "";
         info = (info.Length > 0 ? info + "   ·   " : "") + Util.FormatSize(fi.Length) + "   ·   " + fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
         popup.SetContent(entry.Image, fi.Name, info, entry.Error);
@@ -80,7 +80,7 @@ public static class ImagePreview
     public static void Hide()
     {
         requestId++;
-        if (popup is { Visible: true }) popup.Hide();
+        if (popup is { IsDisposed: false, Visible: true }) popup.Hide();
     }
 
     static async Task<Entry> Load(string path, int max)

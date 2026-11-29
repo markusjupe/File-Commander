@@ -36,6 +36,8 @@ To get a single self-contained exe:
 Press **F1** in the app for the full list of keyboard shortcuts.
 
 **Language and font size:** *Options → Language and font size…* sets the UI language (**English** or **Deutsch**; the language change takes effect after a restart; the default follows Windows) and the UI font size (8–12 pt, with a live preview). The font size also applies to the text in the viewer, diff and checksum windows.
+**Archives and encryption:** *File → Pack to TAR… / Pack to TAR.GZ… / Unpack TAR / TGZ…* create and extract `.tar`, `.tar.gz` and `.tgz` files (links are not extracted). *File → Encrypt…* writes `name.enc` with AES-256 and an HMAC-SHA256 check; the password is asked for twice. *File → Decrypt…* restores the file. Without the password a file cannot be recovered.
+**Remote storage (SFTP / SCP):** *Commands → Remote connection (SFTP / SCP)…* opens a WinSCP-style window to browse a server, download the selected items to the panel folder, upload the selected local files to the shown remote folder, and create, rename or delete remote items. It uses the OpenSSH client that ships with Windows (`sftp.exe`, `scp.exe`), so no extra software is installed. Only key-file or ssh-agent logins work (no password prompt), and the last connection is remembered.
 **Command search:** **Ctrl+Shift+P** (*Commands → Search commands…*) lists every menu command. Type part of its name and press Enter to run it.
 
 Translations are kept in `Loc.cs` (lookup) and `LocStrings.cs` (German text, keyed by the English string). To add or change a translation, edit the German value for that English key.

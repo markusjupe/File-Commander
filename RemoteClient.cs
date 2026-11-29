@@ -1,0 +1,241 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace FileCommander;
+
+/// <summary>Saved connection settings for the remote window.</summary>
+public sealed class RemoteProfile
+{
+    public string Protocol { get; set; } = "SFTP";      // "SFTP" or "SCP"
+    public string Host { get; set; } = "";
+    public int Port { get; set; } = 22;
+    public string User { get; set; } = "";
+    public string KeyFile { get; set; } = "";
+    public string RemotePath { get; set; } = ".";
+
+    public bool IsScp => string.Equals(Protocol, "SCP", StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class RemoteEntry
+{
+    public string Name = "";
+    public bool IsDir;
+    public bool IsLink;
+    public long Size;
+    public DateTime Modified;
+}
+
+public sealed class RemoteException : Exception
+{
+    public RemoteException(string message) : base(message) { }
+}
+
+/// <summary>
+/// SFTP and SCP through the OpenSSH client that ships with Windows (ssh, sftp, scp).
+/// Listing, folder actions and delete always use SFTP; transfers use SCP when the SCP protocol is selected.
+/// Only key-file or ssh-agent logins work (BatchMode), so no password prompt appears.
+/// Unknown host keys are accepted once and remembered (StrictHostKeyChecking=accept-new).
+/// </summary>
+public static class RemoteClient
+{
+    static readonly Regex ListLine = new(
+        @"^([-dlcbps][-rwxsStT]{9})\s+\d+\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2}))\s+(.+)$",
+        RegexOptions.Compiled);
+
+    /// <summary>Parses the output of "ls -la" from sftp. Folders first, then by name.</summary>
+    public static List<RemoteEntry> ParseListing(string output)
+    {
+        var list = new List<RemoteEntry>();
+        foreach (var raw in output.Split('\n'))
+        {
+            var m = ListLine.Match(raw.TrimEnd('\r'));
+            if (!m.Success) continue;
+            string name = m.Groups[4].Value;
+            if (name == "." || name == "..") continue;
+            char type = m.Groups[1].Value[0];
+            bool link = type == 'l';
+            if (link)
+            {
+                int arrow = name.IndexOf(" -> ", StringComparison.Ordinal);
+                if (arrow >= 0) name = name[..arrow];
+            }
+            list.Add(new RemoteEntry
+            {
+                Name = name,
+                IsDir = type == 'd',
+                IsLink = link,
+                Size = long.TryParse(m.Groups[2].Value, out var size) ? size : 0,
+                Modified = ParseDate(m.Groups[3].Value)
+            });
+        }
+        list.Sort((a, b) => a.IsDir != b.IsDir ? (a.IsDir ? -1 : 1)
+            : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        return list;
+    }
+
+    static DateTime ParseDate(string s)
+    {
+        s = Regex.Replace(s, @"\s+", " ");   // "Nov 29  2024" has two spaces
+        if (!DateTime.TryParseExact(s, new[] { "MMM d HH:mm", "MMM d yyyy" }, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var d))
+            return default;
+        if (d.Year == 1)   // no year in the listing: the current year, or the last one if that is in the future
+        {
+            d = new DateTime(DateTime.Now.Year, d.Month, d.Day, d.Hour, d.Minute, 0);
+            if (d > DateTime.Now.AddDays(1)) d = d.AddYears(-1);
+        }
+        return d;
+    }
+
+    public static async Task<List<RemoteEntry>> ListAsync(RemoteProfile p, string path, CancellationToken ct)
+    {
+        string output = await SftpAsync(p, $"ls -la {Q(path)}\n", ct);
+        return ParseListing(output);
+    }
+
+    /// <summary>Downloads remote items into <paramref name="localDir"/>. Existing local files with the same name are overwritten.</summary>
+    public static async Task DownloadAsync(RemoteProfile p, IList<(string Remote, bool IsDir, string Name)> items,
+        string localDir, CancellationToken ct)
+    {
+        if (p.IsScp)
+        {
+            foreach (var it in items)
+                await ScpAsync(p, new[] { "-r", Target(p) + ":" + Q(it.Remote), localDir }, ct);
+            return;
+        }
+        var sb = new StringBuilder();
+        foreach (var it in items)
+            sb.Append(it.IsDir ? "get -r " : "get ").Append(Q(it.Remote)).Append(' ')
+              .Append(Q(Path.Combine(localDir, it.Name))).Append('\n');
+        await SftpAsync(p, sb.ToString(), ct);
+    }
+
+    public static async Task UploadAsync(RemoteProfile p, IList<string> localPaths, string remoteDir, CancellationToken ct)
+    {
+        if (p.IsScp)
+        {
+            foreach (var lp in localPaths)
+                await ScpAsync(p, new[] { "-r", lp, Target(p) + ":" + Q(RemoteJoin(remoteDir, Path.GetFileName(lp))) }, ct);
+            return;
+        }
+        var sb = new StringBuilder();
+        foreach (var lp in localPaths)
+            sb.Append(Directory.Exists(lp) ? "put -r " : "put ").Append(Q(lp)).Append(' ')
+              .Append(Q(RemoteJoin(remoteDir, Path.GetFileName(lp)))).Append('\n');
+        await SftpAsync(p, sb.ToString(), ct);
+    }
+
+    public static Task MkdirAsync(RemoteProfile p, string path, CancellationToken ct) =>
+        SftpAsync(p, $"mkdir {Q(path)}\n", ct);
+
+    public static Task RenameAsync(RemoteProfile p, string from, string to, CancellationToken ct) =>
+        SftpAsync(p, $"rename {Q(from)} {Q(to)}\n", ct);
+
+    /// <summary>Deletes a file, or an empty folder (SFTP has no recursive delete).</summary>
+    public static Task DeleteAsync(RemoteProfile p, string path, bool isDir, CancellationToken ct) =>
+        SftpAsync(p, (isDir ? "rmdir " : "rm ") + Q(path) + "\n", ct);
+
+    public static string RemoteJoin(string dir, string name)
+    {
+        if (dir.EndsWith('/')) return dir + name;
+        return dir + "/" + name;
+    }
+
+    public static string RemoteParent(string path)
+    {
+        string p = path.TrimEnd('/');
+        if (p.Length == 0) return "/";
+        if (p == "/") return "/";
+        if (p == ".") return "..";
+        if (p == "..") return "../..";
+        int i = p.LastIndexOf('/');
+        if (i < 0) return ".";
+        return i == 0 ? "/" : p[..i];
+    }
+
+    // ---------------------------------------------------------------------
+
+    static List<string> BaseArgs(RemoteProfile p)
+    {
+        var a = new List<string>
+        {
+            "-o", "BatchMode=yes",
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "ConnectTimeout=20",
+            "-P", p.Port.ToString(CultureInfo.InvariantCulture)
+        };
+        if (!string.IsNullOrWhiteSpace(p.KeyFile)) { a.Add("-i"); a.Add(p.KeyFile); }
+        return a;
+    }
+
+    static string Target(RemoteProfile p) =>
+        (string.IsNullOrWhiteSpace(p.User) ? "" : p.User + "@") + p.Host;
+
+    /// <summary>Quotes a remote path for an sftp batch line (double quotes in names are not supported).</summary>
+    static string Q(string s) => "\"" + s.Replace("\"", "") + "\"";
+
+    static async Task<string> SftpAsync(RemoteProfile p, string batch, CancellationToken ct)
+    {
+        var args = BaseArgs(p);
+        args.Add("-b");
+        args.Add("-");
+        args.Add(Target(p));
+        var r = await RunAsync("sftp", args, batch, ct);
+        if (r.Code != 0) throw new RemoteException(LastLine(r.Err, r.Out));
+        return r.Out;
+    }
+
+    static async Task ScpAsync(RemoteProfile p, IList<string> extra, CancellationToken ct)
+    {
+        var args = BaseArgs(p);
+        args.AddRange(extra);
+        var r = await RunAsync("scp", args, null, ct);
+        if (r.Code != 0) throw new RemoteException(LastLine(r.Err, r.Out));
+    }
+
+    static string LastLine(string err, string output)
+    {
+        foreach (var text in new[] { err, output })
+        {
+            var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            if (lines.Count > 0) return lines[^1];
+        }
+        return Tr("Remote operation failed.");
+    }
+
+    static async Task<(int Code, string Out, string Err)> RunAsync(string exe, IList<string> args, string stdin, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(exe)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+
+        Process proc;
+        try { proc = Process.Start(psi)!; }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            throw new RemoteException(Tr("The OpenSSH client (ssh, sftp, scp) was not found. Install 'OpenSSH Client' under Windows optional features."));
+        }
+        using (proc)
+        using (ct.Register(() => { try { if (!proc.HasExited) proc.Kill(true); } catch { } }))
+        {
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            try { await proc.StandardInput.WriteAsync(stdin ?? ""); } catch { }   // ignore a closed pipe if ssh exits early
+            proc.StandardInput.Close();
+            await proc.WaitForExitAsync();
+            string o = await outTask, e = await errTask;
+            ct.ThrowIfCancellationRequested();
+            return (proc.ExitCode, o, e);
+        }
+    }
+}
