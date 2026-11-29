@@ -26,7 +26,7 @@ public class MultiRenameForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = $"Multi-Rename  ({paths.Count} items)";
+        Text = Fmt("Multi-Rename  ({0} items)", paths.Count);
         ClientSize = new Size(940, 640);
         MinimumSize = new Size(700, 450);
         StartPosition = FormStartPosition.CenterParent;
@@ -45,19 +45,19 @@ public class MultiRenameForm : Form
         lastMaskBox = tName;
         tName.Enter += (s, e) => lastMaskBox = tName;
         tExt.Enter += (s, e) => lastMaskBox = tExt;
-        grid.Controls.Add(Lbl("Name mask:"), 0, 0); grid.Controls.Add(tName, 1, 0);
-        grid.Controls.Add(Lbl("Extension:"), 2, 0); grid.Controls.Add(tExt, 3, 0);
-        grid.Controls.Add(Lbl("Search for:"), 0, 1); grid.Controls.Add(tSearch, 1, 1);
-        grid.Controls.Add(Lbl("Replace with:"), 2, 1); grid.Controls.Add(tReplace, 3, 1);
+        grid.Controls.Add(Lbl(Tr("Name mask:")), 0, 0); grid.Controls.Add(tName, 1, 0);
+        grid.Controls.Add(Lbl(Tr("Extension:")), 2, 0); grid.Controls.Add(tExt, 3, 0);
+        grid.Controls.Add(Lbl(Tr("Search for:")), 0, 1); grid.Controls.Add(tSearch, 1, 1);
+        grid.Controls.Add(Lbl(Tr("Replace with:")), 2, 1); grid.Controls.Add(tReplace, 3, 1);
 
         var tokens = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        tokens.Controls.Add(new Label { Text = "Insert:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        tokens.Controls.Add(new Label { Text = Tr("Insert:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         foreach (var (tok, tip) in new[]
                  {
-                     ("[N]", "Name"), ("[N1-3]", "Characters 1-3 of name"), ("[N5-]", "Name from char 5"),
-                     ("[E]", "Extension"), ("[C]", "Counter"), ("[P]", "Parent folder"),
-                     ("[YMD]", "Modified date yyyyMMdd"), ("[hms]", "Modified time HHmmss"),
-                     ("[Y]", "Year"), ("[M]", "Month"), ("[D]", "Day")
+                     ("[N]", Tr("Name")), ("[N1-3]", Tr("Characters 1-3 of name")), ("[N5-]", Tr("Name from char 5")),
+                     ("[E]", Tr("Extension")), ("[C]", Tr("Counter")), ("[P]", Tr("Parent folder")),
+                     ("[YMD]", Tr("Modified date yyyyMMdd")), ("[hms]", Tr("Modified time HHmmss")),
+                     ("[Y]", Tr("Year")), ("[M]", Tr("Month")), ("[D]", Tr("Day"))
                  })
         {
             var b = new Button { Text = tok, AutoSize = true, MinimumSize = new Size(40, 25), Margin = new Padding(1, 3, 1, 3) };
@@ -76,35 +76,35 @@ public class MultiRenameForm : Form
         grid.SetColumnSpan(tokens, 4);
 
         var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        cRegex = new CheckBox { Text = "Regular expressions", AutoSize = true, Margin = new Padding(3, 7, 14, 3) };
+        cRegex = new CheckBox { Text = Tr("Regular expressions"), AutoSize = true, Margin = new Padding(3, 7, 14, 3) };
         cCase = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
-        cCase.Items.AddRange(new object[] { "Unchanged", "lowercase", "UPPERCASE", "First Letter Of Each Word", "First letter only" });
+        cCase.Items.AddRange(new object[] { Tr("Unchanged"), Tr("lowercase"), Tr("UPPERCASE"), Tr("First Letter Of Each Word"), Tr("First letter only") });
         cCase.SelectedIndex = 0;
         nStart = new NumericUpDown { Minimum = 0, Maximum = 999999, Value = 1, Width = 70 };
         nStep = new NumericUpDown { Minimum = 1, Maximum = 1000, Value = 1, Width = 55 };
         nDigits = new NumericUpDown { Minimum = 1, Maximum = 10, Value = 1, Width = 50 };
         opts.Controls.Add(cRegex);
-        opts.Controls.Add(new Label { Text = "Case:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        opts.Controls.Add(new Label { Text = Tr("Case:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         opts.Controls.Add(cCase);
-        opts.Controls.Add(new Label { Text = "    Counter [C]  start:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        opts.Controls.Add(new Label { Text = Tr("    Counter [C]  start:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         opts.Controls.Add(nStart);
-        opts.Controls.Add(new Label { Text = "step:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        opts.Controls.Add(new Label { Text = Tr("step:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         opts.Controls.Add(nStep);
-        opts.Controls.Add(new Label { Text = "digits:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        opts.Controls.Add(new Label { Text = Tr("digits:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         opts.Controls.Add(nDigits);
         grid.Controls.Add(opts, 0, 3);
         grid.SetColumnSpan(opts, 4);
 
         lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, GridLines = true };
-        lv.Columns.Add("Old name", LogicalToDeviceUnits(380));
-        lv.Columns.Add("New name", LogicalToDeviceUnits(380));
-        lv.Columns.Add("Status", LogicalToDeviceUnits(140));
+        lv.Columns.Add(Tr("Old name"), LogicalToDeviceUnits(380));
+        lv.Columns.Add(Tr("New name"), LogicalToDeviceUnits(380));
+        lv.Columns.Add(Tr("Status"), LogicalToDeviceUnits(140));
 
         var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6, 4, 6, 6) };
-        var bClose = new Button { Text = "Close", AutoSize = true, MinimumSize = new Size(90, 28), DialogResult = DialogResult.Cancel };
-        bRename = new Button { Text = "Rename", AutoSize = true, MinimumSize = new Size(100, 28) };
-        bUndo = new Button { Text = "Undo", AutoSize = true, MinimumSize = new Size(90, 28), Enabled = false };
-        var bReset = new Button { Text = "Reset", AutoSize = true, MinimumSize = new Size(80, 28) };
+        var bClose = new Button { Text = Tr("Close"), AutoSize = true, MinimumSize = new Size(90, 28), DialogResult = DialogResult.Cancel };
+        bRename = new Button { Text = Tr("Rename"), AutoSize = true, MinimumSize = new Size(100, 28) };
+        bUndo = new Button { Text = Tr("Undo"), AutoSize = true, MinimumSize = new Size(90, 28), Enabled = false };
+        var bReset = new Button { Text = Tr("Reset"), AutoSize = true, MinimumSize = new Size(80, 28) };
         bRename.Click += (s, e) => DoRename();
         bUndo.Click += (s, e) => DoUndo();
         bReset.Click += (s, e) =>
@@ -203,11 +203,11 @@ public class MultiRenameForm : Form
             string p = paths[i];
             string nn, err = null;
             try { nn = BuildName(p, i); }
-            catch (ArgumentException ex) { nn = Path.GetFileName(p); err = "Regex error"; regexError = ex.Message; }
+            catch (ArgumentException ex) { nn = Path.GetFileName(p); err = Tr("Regex error"); regexError = ex.Message; }
             if (err == null)
             {
-                if (nn.Length == 0) err = "Empty name";
-                else if (nn.IndexOfAny(invalid) >= 0) err = "Invalid character";
+                if (nn.Length == 0) err = Tr("Empty name");
+                else if (nn.IndexOfAny(invalid) >= 0) err = Tr("Invalid character");
             }
             preview.Add((p, nn, err));
         }
@@ -220,8 +220,8 @@ public class MultiRenameForm : Form
             var (op, nn, err) = preview[i];
             if (err != null) continue;
             string target = Path.Combine(Path.GetDirectoryName(op)!, nn);
-            if (targets.Contains(op)) err = "Duplicate name";
-            else if (!sources.Contains(target) && (File.Exists(target) || Directory.Exists(target))) err = "Already exists";
+            if (targets.Contains(op)) err = Tr("Duplicate name");
+            else if (!sources.Contains(target) && (File.Exists(target) || Directory.Exists(target))) err = Tr("Already exists");
             preview[i] = (op, nn, err);
         }
 
@@ -234,13 +234,13 @@ public class MultiRenameForm : Form
             bool changed = old != nn;
             if (changed) changes++;
             if (err != null) errors++;
-            var it = new ListViewItem(new[] { old, nn, err ?? (changed ? "" : "unchanged") });
+            var it = new ListViewItem(new[] { old, nn, err ?? (changed ? "" : Tr("unchanged")) });
             var t = ThemeManager.Current;
             it.ForeColor = err != null ? t.Red : changed ? t.Blue : t.GrayText;
             lv.Items.Add(it);
         }
         lv.EndUpdate();
-        info.Text = regexError != null ? "Regex: " + regexError : $"{changes} to rename, {errors} error(s)";
+        info.Text = regexError != null ? Tr("Regex: ") + regexError : Fmt("{0} to rename, {1} error(s)", changes, errors);
         info.ForeColor = errors > 0 ? ThemeManager.Current.Red : ThemeManager.Current.Fore;
         bRename.Enabled = changes > 0 && errors == 0;
     }
@@ -290,13 +290,13 @@ public class MultiRenameForm : Form
         paths = paths.Select(p => map.TryGetValue(p, out var n) ? n : p).ToList();
         bUndo.Enabled = undo.Count > 0;
         if (error != null)
-            MessageBox.Show(this, $"Renaming stopped: {error}\n\n{done.Count} item(s) were renamed.", "Multi-Rename",
+            MessageBox.Show(this, Fmt("Renaming stopped: {0}\n\n{1} item(s) were renamed.", error, done.Count), Tr("Multi-Rename"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         tName.Text = "[N]";
         tExt.Text = "[E]";
         tSearch.Text = "";
         UpdatePreview();
-        info.Text = $"{done.Count} item(s) renamed.";
+        info.Text = Fmt("{0} item(s) renamed.", done.Count);
     }
 
     void DoUndo()
@@ -307,8 +307,8 @@ public class MultiRenameForm : Form
         paths = paths.Select(p => map.TryGetValue(p, out var n) ? n : p).ToList();
         undo.Clear();
         bUndo.Enabled = false;
-        if (error != null) MessageBox.Show(this, "Undo failed: " + error, "Multi-Rename", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (error != null) MessageBox.Show(this, Tr("Undo failed: ") + error, Tr("Multi-Rename"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         UpdatePreview();
-        info.Text = $"{done.Count} item(s) restored.";
+        info.Text = Fmt("{0} item(s) restored.", done.Count);
     }
 }

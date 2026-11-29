@@ -180,7 +180,7 @@ static class Util
         }
         catch (Exception ex)
         {
-            MessageBox.Show(owner, ex.Message, "Open", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(owner, ex.Message, Tr("Open"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -231,6 +231,7 @@ static class Util
 
     public static Font MonoFont(float size = 9.75f)
     {
+        size = size * ThemeManager.FontSize / 9f;   // follows the UI font size setting
         try { return new Font("Consolas", size); } catch { return new Font(FontFamily.GenericMonospace, size); }
     }
 }

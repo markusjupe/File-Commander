@@ -29,7 +29,7 @@ public class ChecksumForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = $"Checksums  ({files.Count} files)";
+        Text = Fmt("Checksums  ({0} files)", files.Count);
         ClientSize = new Size(860, 460);
         StartPosition = FormStartPosition.CenterParent;
         Icon = AppIcon.Create();
@@ -39,9 +39,9 @@ public class ChecksumForm : Form
         cAlg.Items.AddRange(new object[] { "MD5", "SHA-1", "SHA-256", "SHA-512" });
         cAlg.SelectedIndex = 2;
         cAlg.SelectedIndexChanged += (s, e) => Compute();
-        top.Controls.Add(new Label { Text = "Algorithm:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        top.Controls.Add(new Label { Text = Tr("Algorithm:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         top.Controls.Add(cAlg);
-        top.Controls.Add(new Label { Text = "   Verify against:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        top.Controls.Add(new Label { Text = Tr("   Verify against:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         tCompare = new TextBox { Width = 420 };
         tCompare.TextChanged += (s, e) => CheckMatch();
         top.Controls.Add(tCompare);
@@ -60,9 +60,9 @@ public class ChecksumForm : Form
         };
 
         var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6, 4, 6, 6) };
-        var bClose = new Button { Text = "Close", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bSave = new Button { Text = "Save…", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bCopy = new Button { Text = "Copy", AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bClose = new Button { Text = Tr("Close"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bSave = new Button { Text = Tr("Save…"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bCopy = new Button { Text = Tr("Copy"), AutoSize = true, MinimumSize = new Size(90, 28) };
         bClose.Click += (s, e) => Close();
         bCopy.Click += (s, e) => { if (tOut.Text.Length > 0) Clipboard.SetText(tOut.Text); };
         bSave.Click += (s, e) => Save();
@@ -101,10 +101,10 @@ public class ChecksumForm : Form
         string alg = (string)cAlg.SelectedItem;
         tOut.Text = "";
         lblMatch.Text = "";
-        status.Text = "Computing…";
+        status.Text = Tr("Computing…");
         var lines = new List<string>();
         var hs = new List<string>();
-        var progress = new Progress<int>(i => { if (!ct.IsCancellationRequested) status.Text = $"Computing… {i}/{files.Count}"; });
+        var progress = new Progress<int>(i => { if (!ct.IsCancellationRequested) status.Text = Fmt("Computing… {0}/{1}", i, files.Count); });
         IProgress<int> rep = progress;
         try
         {
@@ -132,7 +132,7 @@ public class ChecksumForm : Form
         if (my != cts || IsDisposed) return;
         hashes = hs;
         tOut.Text = string.Join(Environment.NewLine, lines);
-        status.Text = $"{alg}: {hs.Count} file(s)";
+        status.Text = Fmt("{0}: {1} file(s)", alg, hs.Count);
         CheckMatch();
     }
 
@@ -141,7 +141,7 @@ public class ChecksumForm : Form
         string q = tCompare.Text.Trim().ToLowerInvariant();
         if (q.Length == 0) { lblMatch.Text = ""; return; }
         bool ok = hashes.Contains(q);
-        lblMatch.Text = ok ? "✔ Match" : "✘ No match";
+        lblMatch.Text = ok ? Tr("✔ Match") : Tr("✘ No match");
         lblMatch.ForeColor = ok ? ThemeManager.Current.Green : ThemeManager.Current.Red;
     }
 

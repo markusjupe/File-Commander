@@ -72,7 +72,7 @@ public sealed class FileOperation
         if (error != null)
             MessageBox.Show(owner, error, "File Commander", MessageBoxButtons.OK, MessageBoxIcon.Error);
         else if (errorsSkipped > 0)
-            MessageBox.Show(owner, $"{errorsSkipped} item(s) were skipped because of errors.", "File Commander",
+            MessageBox.Show(owner, Fmt("{0} item(s) were skipped because of errors.", errorsSkipped), "File Commander",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         done?.Invoke();
     }
@@ -183,7 +183,7 @@ public sealed class FileOperation
             catch (Exception ex)
             {
                 if (skipAllErrors) { errorsSkipped++; return false; }
-                int r = Ask("Error", $"{what}\n\n{ex.Message}", "Retry", "Skip", "Skip all", "Cancel");
+                int r = Ask(Tr("Error"), $"{what}\n\n{ex.Message}", Tr("Retry"), Tr("Skip"), Tr("Skip all"), Tr("Cancel"));
                 switch (r)
                 {
                     case 0: continue;
@@ -205,10 +205,10 @@ public sealed class FileOperation
             case 3: return srcTime > dstTime.AddSeconds(2) ? Conflict.Overwrite : Conflict.Skip;
         }
         long dstLen = SafeLength(dest);
-        string text = $"The target file already exists:\n{dest}\n\n" +
-                      $"New:      {Util.FormatSize(srcLen),12}   {srcTime:yyyy-MM-dd HH:mm:ss}{(srcTime > dstTime.AddSeconds(2) ? "  (newer)" : "")}\n" +
-                      $"Existing: {Util.FormatSize(dstLen),12}   {dstTime:yyyy-MM-dd HH:mm:ss}{(dstTime > srcTime.AddSeconds(2) ? "  (newer)" : "")}";
-        int r = Ask("Overwrite?", text, "Overwrite", "Overwrite all", "Skip", "Skip all", "Overwrite all older", "Rename", "Cancel");
+        string text = Fmt("The target file already exists:\n{0}", dest) + "\n\n" +
+                      $"{Tr("New:"),-10} {Util.FormatSize(srcLen),12}   {srcTime:yyyy-MM-dd HH:mm:ss}{(srcTime > dstTime.AddSeconds(2) ? Tr("  (newer)") : "")}\n" +
+                      $"{Tr("Existing:"),-10} {Util.FormatSize(dstLen),12}   {dstTime:yyyy-MM-dd HH:mm:ss}{(dstTime > srcTime.AddSeconds(2) ? Tr("  (newer)") : "")}";
+        int r = Ask(Tr("Overwrite?"), text, Tr("Overwrite"), Tr("Overwrite all"), Tr("Skip"), Tr("Skip all"), Tr("Overwrite all older"), Tr("Rename"), Tr("Cancel"));
         switch (r)
         {
             case 0: return Conflict.Overwrite;
@@ -572,8 +572,8 @@ public sealed class ProgressForm : Form
         lblStats = MakeLabel(false);
         pbFile = new ProgressBar { Dock = DockStyle.Fill, Maximum = 1000, Height = 14, Margin = new Padding(0, 4, 0, 2) };
         pbTotal = new ProgressBar { Dock = DockStyle.Fill, Maximum = 1000, Height = 18, Margin = new Padding(0, 2, 0, 4), MarqueeAnimationSpeed = 30 };
-        btnPause = new Button { Text = "Pause", Size = new Size(90, 28) };
-        btnCancel = new Button { Text = "Cancel", Size = new Size(90, 28) };
+        btnPause = new Button { Text = Tr("Pause"), Size = new Size(90, 28) };
+        btnCancel = new Button { Text = Tr("Cancel"), Size = new Size(90, 28) };
         btnPause.Click += (s, e) => TogglePause();
         btnCancel.Click += (s, e) => RequestCancel();
         var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
@@ -612,16 +612,16 @@ public sealed class ProgressForm : Form
         Height = 20,
         TextAlign = ContentAlignment.MiddleLeft,
         Margin = Padding.Empty,
-        Font = bold ? new Font(SystemFonts.MessageBoxFont, FontStyle.Bold) : SystemFonts.MessageBoxFont
+        Font = bold ? new Font(ThemeManager.UiFont, FontStyle.Bold) : ThemeManager.UiFont
     };
 
     string Verb => op.Kind switch
     {
-        OpKind.Copy => "Copying",
-        OpKind.Move => "Moving",
-        OpKind.Delete => "Deleting",
-        OpKind.Pack => "Packing",
-        _ => "Extracting"
+        OpKind.Copy => Tr("Copying"),
+        OpKind.Move => Tr("Moving"),
+        OpKind.Delete => Tr("Deleting"),
+        OpKind.Pack => Tr("Packing"),
+        _ => Tr("Extracting")
     };
 
     public void Begin(Form owner)
@@ -648,13 +648,13 @@ public sealed class ProgressForm : Form
         {
             op.Running.Reset();
             sw.Stop();
-            btnPause.Text = "Resume";
+            btnPause.Text = Tr("Resume");
         }
         else
         {
             op.Running.Set();
             sw.Start();
-            btnPause.Text = "Pause";
+            btnPause.Text = Tr("Pause");
         }
     }
 
@@ -664,7 +664,7 @@ public sealed class ProgressForm : Form
         op.Running.Set();
         btnCancel.Enabled = false;
         btnPause.Enabled = false;
-        lblOp.Text = "Cancelling…";
+        lblOp.Text = Tr("Cancelling…");
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -683,7 +683,7 @@ public sealed class ProgressForm : Form
         if (op.Scanning)
         {
             pbTotal.Style = ProgressBarStyle.Marquee;
-            lblOp.Text = $"Scanning…  {op.TotalFiles:N0} files, {Util.FormatSize(op.TotalBytes)}";
+            lblOp.Text = Fmt("Scanning…  {0} files, {1}", op.TotalFiles.ToString("N0"), Util.FormatSize(op.TotalBytes));
             lblFrom.Text = op.CurrentFile;
             return;
         }
@@ -695,9 +695,9 @@ public sealed class ProgressForm : Form
         long fb = op.FileBytes;
         pbFile.Value = fb > 0 ? (int)Math.Clamp(op.FileDone * 1000 / fb, 0, 1000) : 0;
 
-        lblOp.Text = $"{Verb}  {op.DoneFiles:N0} of {op.TotalFiles:N0} files" + (op.Running.IsSet ? "" : "   (paused)");
-        lblFrom.Text = (op.Kind == OpKind.Delete ? "" : "From:  ") + op.CurrentFile;
-        lblTo.Text = "To:  " + op.CurrentTarget;
+        lblOp.Text = Fmt("{0}  {1} of {2} files", Verb, op.DoneFiles.ToString("N0"), op.TotalFiles.ToString("N0")) + (op.Running.IsSet ? "" : Tr("   (paused)"));
+        lblFrom.Text = (op.Kind == OpKind.Delete ? "" : Tr("From:  ")) + op.CurrentFile;
+        lblTo.Text = Tr("To:  ") + op.CurrentTarget;
 
         double secs = Math.Max(0.1, sw.Elapsed.TotalSeconds);
         string stats = "";
@@ -708,7 +708,7 @@ public sealed class ProgressForm : Form
             if (speed > 0 && db < tb)
             {
                 var eta = TimeSpan.FromSeconds((tb - db) / speed);
-                stats += $"    remaining {eta:hh\\:mm\\:ss}";
+                stats += Tr("    remaining ") + eta.ToString("hh\\:mm\\:ss");
             }
         }
         lblStats.Text = stats;

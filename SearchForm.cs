@@ -24,7 +24,7 @@ public class SearchForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Find files";
+        Text = Tr("Find files");
         ClientSize = new Size(900, 600);
         MinimumSize = new Size(600, 400);
         StartPosition = FormStartPosition.WindowsDefaultLocation;
@@ -43,22 +43,22 @@ public class SearchForm : Form
             using var d = new FolderBrowserDialog { SelectedPath = tDir.Text.Split(';')[0] };
             if (d.ShowDialog(this) == DialogResult.OK) tDir.Text = d.SelectedPath;
         };
-        grid.Controls.Add(Lbl("Search in:"), 0, 0); grid.Controls.Add(tDir, 1, 0); grid.Controls.Add(bBrowse, 2, 0);
-        grid.Controls.Add(Lbl("File name(s):"), 0, 1); grid.Controls.Add(tMask, 1, 1);
-        grid.Controls.Add(Lbl("Containing text:"), 0, 2); grid.Controls.Add(tText, 1, 2);
+        grid.Controls.Add(Lbl(Tr("Search in:")), 0, 0); grid.Controls.Add(tDir, 1, 0); grid.Controls.Add(bBrowse, 2, 0);
+        grid.Controls.Add(Lbl(Tr("File name(s):")), 0, 1); grid.Controls.Add(tMask, 1, 1);
+        grid.Controls.Add(Lbl(Tr("Containing text:")), 0, 2); grid.Controls.Add(tText, 1, 2);
 
         var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        cSub = new CheckBox { Text = "Subfolders", Checked = true, AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
-        cCase = new CheckBox { Text = "Case sensitive", AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
-        cDirs = new CheckBox { Text = "Find folders too", Checked = true, AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
-        bStart = new Button { Text = "Start search", AutoSize = true, MinimumSize = new Size(110, 28) };
+        cSub = new CheckBox { Text = Tr("Subfolders"), Checked = true, AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
+        cCase = new CheckBox { Text = Tr("Case sensitive"), AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
+        cDirs = new CheckBox { Text = Tr("Find folders too"), Checked = true, AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
+        bStart = new Button { Text = Tr("Start search"), AutoSize = true, MinimumSize = new Size(110, 28) };
         bStart.Click += (s, e) => { if (cts != null) cts.Cancel(); else StartSearch(); };
         var hint = new Label
         {
             AutoSize = true,
             Tag = "dim",
             Margin = new Padding(10, 8, 3, 3),
-            Text = "Masks: *.txt;*.log   exclude: !*.bak   several folders: C:\\a;D:\\b"
+            Text = Tr("Masks: *.txt;*.log   exclude: !*.bak   several folders: C:\\a;D:\\b")
         };
         opts.Controls.AddRange(new Control[] { cSub, cCase, cDirs, bStart, hint });
         grid.Controls.Add(opts, 1, 3);
@@ -75,20 +75,20 @@ public class SearchForm : Form
             SmallImageList = IconCache.List
         };
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(lv, true);
-        lv.Columns.Add("Name", LogicalToDeviceUnits(240));
-        lv.Columns.Add("Folder", LogicalToDeviceUnits(380));
-        lv.Columns.Add("Size", LogicalToDeviceUnits(90), HorizontalAlignment.Right);
-        lv.Columns.Add("Modified", LogicalToDeviceUnits(125));
+        lv.Columns.Add(Tr("Name"), LogicalToDeviceUnits(240));
+        lv.Columns.Add(Tr("Folder"), LogicalToDeviceUnits(380));
+        lv.Columns.Add(Tr("Size"), LogicalToDeviceUnits(90), HorizontalAlignment.Right);
+        lv.Columns.Add(Tr("Modified"), LogicalToDeviceUnits(125));
         lv.RetrieveVirtualItem += Lv_RetrieveVirtualItem;
         lv.DoubleClick += (s, e) => GoToSelected();
         _ = new HoverPreviewer(lv, i =>
             i < results.Count && results[i] is FileInfo && ImagePreview.IsImage(results[i].Name) ? results[i].FullName : null);
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6, 4, 6, 4) };
-        var bClose = new Button { Text = "Close", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bGo = new Button { Text = "Go to file", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bOpen = new Button { Text = "Open", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bCopy = new Button { Text = "Copy list", AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bClose = new Button { Text = Tr("Close"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bGo = new Button { Text = Tr("Go to file"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bOpen = new Button { Text = Tr("Open"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bCopy = new Button { Text = Tr("Copy list"), AutoSize = true, MinimumSize = new Size(90, 28) };
         bClose.Click += (s, e) => Close();
         bGo.Click += (s, e) => GoToSelected();
         bOpen.Click += (s, e) =>
@@ -165,14 +165,14 @@ public class SearchForm : Form
     {
         while (pending.TryDequeue(out var f)) results.Add(f);
         if (lv.VirtualListSize != results.Count) lv.VirtualListSize = results.Count;
-        if (searching) status.Text = $"{results.Count:N0} found  –  searching {currentDir}";
+        if (searching) status.Text = Fmt("{0} found  –  searching {1}", results.Count.ToString("N0"), currentDir);
     }
 
     async void StartSearch()
     {
         var roots = tDir.Text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(x => x.Trim('"')).Where(Directory.Exists).ToList();
-        if (roots.Count == 0) { status.Text = "Folder not found."; return; }
+        if (roots.Count == 0) { status.Text = Tr("Folder not found."); return; }
         string mask = tMask.Text, text = tText.Text;
         bool sub = cSub.Checked, cs = cCase.Checked, dirs = cDirs.Checked;
 
@@ -181,7 +181,7 @@ public class SearchForm : Form
         lv.VirtualListSize = 0;
         cts = new CancellationTokenSource();
         var ct = cts.Token;
-        bStart.Text = "Stop";
+        bStart.Text = Tr("Stop");
         flush.Start();
         var sw = Stopwatch.StartNew();
         try
@@ -192,14 +192,14 @@ public class SearchForm : Form
             }, ct);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { status.Text = "Error: " + ex.Message; }
+        catch (Exception ex) { status.Text = Tr("Error: ") + ex.Message; }
         flush.Stop();
         if (IsDisposed) return;
         Flush(false);
-        status.Text = $"{results.Count:N0} found in {sw.Elapsed.TotalSeconds:0.0} s" + (ct.IsCancellationRequested ? "  (stopped)" : "");
+        status.Text = Fmt("{0} found in {1} s", results.Count.ToString("N0"), sw.Elapsed.TotalSeconds.ToString("0.0")) + (ct.IsCancellationRequested ? Tr("  (stopped)") : "");
         cts.Dispose();
         cts = null;
-        bStart.Text = "Start search";
+        bStart.Text = Tr("Start search");
     }
 
     void Search(string root, string mask, string text, bool sub, bool cs, bool dirs, CancellationToken ct)

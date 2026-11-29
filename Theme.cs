@@ -169,6 +169,22 @@ public static class ThemeManager
     public static Theme Current { get; private set; } = Theme.Light;
     public static event Action Changed;
 
+    /// <summary>UI font size in points (8–12), set in the Options dialog.</summary>
+    public static float FontSize { get; private set; } = 9f;
+    public static Font UiFont { get; private set; } = MakeFont(9f);
+
+    static Font MakeFont(float size) =>
+        new(SystemFonts.MessageBoxFont?.FontFamily ?? FontFamily.GenericSansSerif, size, GraphicsUnit.Point);
+
+    public static void SetFontSize(float size)
+    {
+        FontSize = Math.Clamp(size, 8f, 12f);
+        UiFont = MakeFont(FontSize);
+    }
+
+    /// <summary>Scales a pixel size that was designed for the 9 pt default font.</summary>
+    public static int Scale(int px) => (int)Math.Round(px * FontSize / 9f);
+
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
@@ -205,11 +221,13 @@ public static class ThemeManager
             case Form f:
                 f.BackColor = t.Back;
                 f.ForeColor = t.Fore;
+                if (!ReferenceEquals(f.Font, UiFont)) f.Font = UiFont;
                 Native(f);
                 break;
             case ListView lv:
                 lv.BackColor = t.ListBack;
                 lv.ForeColor = t.ListFore;
+                AttachHeaderPainter(lv);
                 Native(lv);
                 break;
             case TextBox tb:
@@ -272,15 +290,52 @@ public static class ThemeManager
                 c.ForeColor = t.Fore;
                 break;
         }
-        if (c.ContextMenuStrip != null) ApplyItems(c.ContextMenuStrip.Items, t, px);
+        if (c.ContextMenuStrip != null)
+        {
+            c.ContextMenuStrip.Font = UiFont;
+            ApplyItems(c.ContextMenuStrip.Items, t, px);
+        }
         foreach (Control ch in c.Controls) ApplyRec(ch, t, px);
         if (c is IThemable th) th.ApplyTheme(t);
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListView, object> headerPainted = new();
+
+    /// <summary>
+    /// Dark mode: the native header draws black text on the dark background, so the column headers
+    /// are painted here with light blue text. Light mode keeps the native header.
+    /// </summary>
+    static void AttachHeaderPainter(ListView lv)
+    {
+        if (headerPainted.TryGetValue(lv, out _)) return;
+        headerPainted.Add(lv, new object());
+        lv.OwnerDraw = true;
+        lv.DrawColumnHeader += (s, e) =>
+        {
+            var t = Current;
+            if (!t.Dark) { e.DrawDefault = true; return; }
+            using (var back = new SolidBrush(t.Strip)) e.Graphics.FillRectangle(back, e.Bounds);
+            using (var pen = new Pen(t.Border))
+            {
+                e.Graphics.DrawLine(pen, e.Bounds.Right - 1, e.Bounds.Top, e.Bounds.Right - 1, e.Bounds.Bottom - 1);
+                e.Graphics.DrawLine(pen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right - 1, e.Bounds.Bottom - 1);
+            }
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+                        (e.Header.TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right
+                         : e.Header.TextAlign == HorizontalAlignment.Center ? TextFormatFlags.HorizontalCenter
+                         : TextFormatFlags.Left);
+            TextRenderer.DrawText(e.Graphics, e.Header.Text, lv.Font, Rectangle.Inflate(e.Bounds, -6, 0), t.Blue, flags);
+        };
+        // items and sub-items keep the default drawing; OwnerDraw is only needed for the header
+        lv.DrawItem += (s, e) => e.DrawDefault = true;
+        lv.DrawSubItem += (s, e) => e.DrawDefault = true;
     }
 
     public static void ApplyItems(ToolStripItemCollection items, Theme t, int px)
     {
         foreach (ToolStripItem it in items)
         {
+            it.Font = UiFont;
             if (it.Tag is IconSpec spec)
             {
                 it.ImageScaling = ToolStripItemImageScaling.None;

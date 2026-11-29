@@ -35,4 +35,9 @@ To get a single self-contained exe:
 
 Press **F1** in the app for the full list of keyboard shortcuts.
 
+**Language and font size:** *Options → Language and font size…* sets the UI language (**English** or **Deutsch**; the language change takes effect after a restart; the default follows Windows) and the UI font size (8–12 pt, with a live preview). The font size also applies to the text in the viewer, diff and checksum windows.
+**Command search:** **Ctrl+Shift+P** (*Commands → Search commands…*) lists every menu command. Type part of its name and press Enter to run it.
+
+Translations are kept in `Loc.cs` (lookup) and `LocStrings.cs` (German text, keyed by the English string). To add or change a translation, edit the German value for that English key.
+
 Settings are saved in `%APPDATA%\FileCommander\settings.json`: tabs, favorites, window position, hidden-files setting and editor.

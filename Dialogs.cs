@@ -19,6 +19,8 @@ public class AppSettings
     public int W { get; set; }
     public int H { get; set; }
     public bool Maximized { get; set; }
+    public string Language { get; set; }   // "en" | "de"; null = follow Windows
+    public float FontSize { get; set; } = 9f;   // UI font size in points (8-12)
 
     public static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FileCommander", "settings.json");
@@ -63,8 +65,8 @@ static class InputDialog
 
         var lbl = new Label { Text = prompt, AutoEllipsis = true, Location = new Point(12, 12), Size = new Size(536, 20) };
         var tb = new TextBox { Text = value ?? "", Location = new Point(12, 36), Size = new Size(536, 23) };
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(372, 76), Size = new Size(84, 28) };
-        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(464, 76), Size = new Size(84, 28) };
+        var ok = new Button { Text = Tr("OK"), DialogResult = DialogResult.OK, Location = new Point(372, 76), Size = new Size(84, 28) };
+        var cancel = new Button { Text = Tr("Cancel"), DialogResult = DialogResult.Cancel, Location = new Point(464, 76), Size = new Size(84, 28) };
         f.Controls.AddRange(new Control[] { lbl, tb, ok, cancel });
         f.AcceptButton = ok;
         f.CancelButton = cancel;
@@ -200,7 +202,7 @@ class AboutForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "About File Commander";
+        Text = Tr("About File Commander");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         ShowInTaskbar = false;
@@ -225,14 +227,14 @@ class AboutForm : Form
         };
         var version = new Label
         {
-            Text = $"Version {AppInfo.Version}",
+            Text = Fmt("Version {0}", AppInfo.Version),
             Font = new Font("Segoe UI", 11f),
             AutoSize = true,
             Location = new Point(123, 66)
         };
         var author = new Label
         {
-            Text = $"Developed by {AppInfo.Author}\n{AppInfo.Copyright}",
+            Text = Fmt("Developed by {0}\n{1}", AppInfo.Author, AppInfo.Copyright),
             AutoSize = true,
             Location = new Point(123, 98)
         };
@@ -246,7 +248,7 @@ class AboutForm : Form
         };
         var settingsLink = new LinkLabel
         {
-            Text = "Open settings folder",
+            Text = Tr("Open settings folder"),
             AutoSize = true,
             Location = new Point(123, 200)
         };
@@ -259,7 +261,7 @@ class AboutForm : Form
             }
             catch { }
         };
-        var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Size = new Size(96, 30), Location = new Point(340, 244) };
+        var ok = new Button { Text = Tr("OK"), DialogResult = DialogResult.OK, Size = new Size(96, 30), Location = new Point(340, 244) };
         Controls.AddRange(new Control[] { logo, title, version, author, desc, settingsLink, ok });
         AcceptButton = ok;
         CancelButton = ok;

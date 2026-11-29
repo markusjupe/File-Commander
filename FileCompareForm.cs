@@ -27,7 +27,7 @@ public class FileCompareForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Compare files";
+        Text = Tr("Compare files");
         ClientSize = new Size(1200, 720);
         StartPosition = FormStartPosition.WindowsDefaultLocation;
         KeyPreview = true;
@@ -39,20 +39,20 @@ public class FileCompareForm : Form
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         tA = new TextBox { Dock = DockStyle.Fill, Text = a ?? "" };
         tB = new TextBox { Dock = DockStyle.Fill, Text = b ?? "" };
-        top.Controls.Add(Lbl("Left file:"), 0, 0);
+        top.Controls.Add(Lbl(Tr("Left file:")), 0, 0);
         top.Controls.Add(tA, 1, 0);
         top.Controls.Add(BrowseButton(tA), 2, 0);
-        top.Controls.Add(Lbl("Right file:"), 0, 1);
+        top.Controls.Add(Lbl(Tr("Right file:")), 0, 1);
         top.Controls.Add(tB, 1, 1);
         top.Controls.Add(BrowseButton(tB), 2, 1);
 
         var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        cWs = new CheckBox { Text = "Ignore whitespace", AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
-        cCase = new CheckBox { Text = "Ignore case", AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
-        var bCompare = new Button { Text = "Compare", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bPrev = new Button { Text = "▲ Prev diff", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bNext = new Button { Text = "▼ Next diff", AutoSize = true, MinimumSize = new Size(90, 28) };
-        var bSwap = new Button { Text = "⇄ Swap", AutoSize = true, MinimumSize = new Size(70, 28) };
+        cWs = new CheckBox { Text = Tr("Ignore whitespace"), AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
+        cCase = new CheckBox { Text = Tr("Ignore case"), AutoSize = true, Margin = new Padding(3, 7, 10, 3) };
+        var bCompare = new Button { Text = Tr("Compare"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bPrev = new Button { Text = Tr("▲ Prev diff"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bNext = new Button { Text = Tr("▼ Next diff"), AutoSize = true, MinimumSize = new Size(90, 28) };
+        var bSwap = new Button { Text = Tr("⇄ Swap"), AutoSize = true, MinimumSize = new Size(70, 28) };
         bCompare.Click += (s, e) => RunCompare();
         bPrev.Click += (s, e) => GoDiff(-1);
         bNext.Click += (s, e) => GoDiff(1);
@@ -75,9 +75,9 @@ public class FileCompareForm : Form
         };
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(lv, true);
         lv.Columns.Add("#", LogicalToDeviceUnits(55), HorizontalAlignment.Right);
-        lv.Columns.Add("Left", 400);
+        lv.Columns.Add(Tr("Left"), 400);
         lv.Columns.Add("#", LogicalToDeviceUnits(55), HorizontalAlignment.Right);
-        lv.Columns.Add("Right", 400);
+        lv.Columns.Add(Tr("Right"), 400);
         lv.RetrieveVirtualItem += Lv_RetrieveVirtualItem;
         lv.Resize += (s, e) => FitColumns();
 
@@ -87,7 +87,7 @@ public class FileCompareForm : Form
             Height = 22,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(8, 0, 0, 0),
-            Text = "Yellow = changed    Red = only left    Green = only right        F7 / F8 = previous / next difference"
+            Text = Tr("Yellow = changed    Red = only left    Green = only right        F7 / F8 = previous / next difference")
         };
 
         Controls.Add(lv);
@@ -163,7 +163,7 @@ public class FileCompareForm : Form
         lv.EnsureVisible(Math.Max(row - 3, 0));
         lv.FocusedItem = lv.Items[row];
         lv.Focus();
-        summary.Text = $"{baseSummary}    [difference {curDiff + 1} of {diffStarts.Count}]";
+        summary.Text = Fmt("{0}    [difference {1} of {2}]", baseSummary, curDiff + 1, diffStarts.Count);
     }
 
     string baseSummary = "";
@@ -171,14 +171,14 @@ public class FileCompareForm : Form
     async void RunCompare()
     {
         string a = tA.Text.Trim().Trim('"'), b = tB.Text.Trim().Trim('"');
-        if (!File.Exists(a) || !File.Exists(b)) { summary.Text = "Select two existing files."; return; }
-        summary.Text = "Comparing…";
+        if (!File.Exists(a) || !File.Exists(b)) { summary.Text = Tr("Select two existing files."); return; }
+        summary.Text = Tr("Comparing…");
         bool ws = cWs.Checked, ic = cCase.Checked;
-        Text = $"Compare:  {Path.GetFileName(a)}  ↔  {Path.GetFileName(b)}";
+        Text = Fmt("Compare:  {0}  ↔  {1}", Path.GetFileName(a), Path.GetFileName(b));
         List<DiffRow> res;
         string sum;
         try { (res, sum) = await Task.Run(() => Compute(a, b, ws, ic)); }
-        catch (Exception ex) { summary.Text = "Error: " + ex.Message; return; }
+        catch (Exception ex) { summary.Text = Tr("Error: ") + ex.Message; return; }
         rows = res;
         lv.VirtualListSize = 0;
         lv.VirtualListSize = rows.Count;
@@ -201,10 +201,10 @@ public class FileCompareForm : Form
             long la = new FileInfo(a).Length, lb = new FileInfo(b).Length;
             long off = FirstDifference(a, b);
             string msg = off < 0
-                ? "Binary files are identical."
-                : $"Binary files differ at offset 0x{off:X} ({off:N0}).   Sizes: {la:N0} / {lb:N0} bytes";
+                ? Tr("Binary files are identical.")
+                : Fmt("Binary files differ at offset 0x{0:X} ({1:N0}).   Sizes: {2:N0} / {3:N0} bytes", off, off, la, lb);
             rows.Add(new DiffRow { Kind = RowKind.Info, LT = msg, RT = msg });
-            return (rows, off < 0 ? "Files are identical" : "Binary files differ");
+            return (rows, off < 0 ? Tr("Files are identical") : Tr("Binary files differ"));
         }
 
         var linesA = File.ReadAllLines(a);
@@ -253,8 +253,8 @@ public class FileCompareForm : Form
         }
         Flush();
         string sum = changed + deleted + inserted == 0
-            ? "Files are identical" + (ws || ic ? " (with the selected options)" : "")
-            : $"{changed} changed,  {deleted} only left,  {inserted} only right";
+            ? Tr("Files are identical") + (ws || ic ? " (with the selected options)" : "")
+            : Fmt("{0} changed,  {1} only left,  {2} only right", changed, deleted, inserted);
         return (rows, sum);
     }
 

@@ -59,17 +59,17 @@ public class MainForm : Form, IThemable
         cmdRow.Controls.Add(cmdBox, 1, 0);
 
         // function key bar
-        var fkeys = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 34, ColumnCount = 8, RowCount = 1, Margin = Padding.Empty, Padding = new Padding(2, 1, 2, 3) };
+        var fkeys = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = ThemeManager.Scale(34), ColumnCount = 8, RowCount = 1, Margin = Padding.Empty, Padding = new Padding(2, 1, 2, 3) };
         (string text, IconSpec icon, Action action)[] fk =
         {
-            ("F2  Rename", new IconSpec(Glyph.Rename), () => Rename()),
-            ("F3  View", new IconSpec(Glyph.View), () => View()),
-            ("F4  Edit", new IconSpec(Glyph.Edit), () => Edit()),
-            ("F5  Copy", new IconSpec(Glyph.Copy, IconTint.Accent), () => CopyMove(false)),
-            ("F6  Move", new IconSpec(Glyph.Move, IconTint.Accent), () => CopyMove(true)),
-            ("F7  New Folder", new IconSpec(Glyph.NewFolder, IconTint.Amber), () => MakeDir()),
-            ("F8  Delete", new IconSpec(Glyph.Delete, IconTint.Red), () => Delete(false)),
-            ("Alt+F4  Exit", new IconSpec(Glyph.Exit), () => Close())
+            (Tr("F2  Rename"), new IconSpec(Glyph.Rename), () => Rename()),
+            (Tr("F3  View"), new IconSpec(Glyph.View), () => View()),
+            (Tr("F4  Edit"), new IconSpec(Glyph.Edit), () => Edit()),
+            (Tr("F5  Copy"), new IconSpec(Glyph.Copy, IconTint.Accent), () => CopyMove(false)),
+            (Tr("F6  Move"), new IconSpec(Glyph.Move, IconTint.Accent), () => CopyMove(true)),
+            (Tr("F7  New Folder"), new IconSpec(Glyph.NewFolder, IconTint.Amber), () => MakeDir()),
+            (Tr("F8  Delete"), new IconSpec(Glyph.Delete, IconTint.Red), () => Delete(false)),
+            (Tr("Alt+F4  Exit"), new IconSpec(Glyph.Exit), () => Close())
         };
         for (int i = 0; i < fk.Length; i++)
         {
@@ -121,8 +121,8 @@ public class MainForm : Form, IThemable
         int px = Icons.Size(this);
         if (tbTheme != null)
         {
-            tbTheme.Text = t.Dark ? "Light" : "Dark";
-            tbTheme.ToolTipText = t.Dark ? "Switch to light mode" : "Switch to dark mode";
+            tbTheme.Text = t.Dark ? Tr("Light") : Tr("Dark");
+            tbTheme.ToolTipText = t.Dark ? Tr("Switch to light mode") : "Switch to dark mode";
             tbTheme.Tag = new IconSpec(t.Dark ? Glyph.Sun : Glyph.Moon, IconTint.Amber);
             tbTheme.Image = Icons.Get((IconSpec)tbTheme.Tag, t, px);
         }
@@ -138,6 +138,27 @@ public class MainForm : Form, IThemable
         settings.DarkMode = dark;
         settings.Save();
         ThemeManager.Set(dark);
+    }
+
+    /// <summary>Ctrl+Shift+P: search the menu commands by name and run the chosen one.</summary>
+    void ShowCommandSearch()
+    {
+        var commands = new List<(string Text, string Keys, ToolStripMenuItem Item)>();
+        void Collect(ToolStripItemCollection items)
+        {
+            foreach (ToolStripItem it in items)
+            {
+                if (it is not ToolStripMenuItem mi) continue;
+                if (mi.HasDropDownItems) Collect(mi.DropDownItems);
+                else if (mi.Enabled && mi.Available)
+                    commands.Add((mi.Text.Replace("&", "").TrimEnd('.', '…', ' '), mi.ShortcutKeyDisplayString ?? "", mi));
+            }
+        }
+        Collect(MainMenuStrip.Items);
+
+        using var f = new CommandSearchForm(commands);
+        if (f.ShowDialog(this) == DialogResult.OK && f.Chosen != null)
+            f.Chosen.PerformClick();
     }
 
     void ShowAbout()
@@ -164,7 +185,7 @@ public class MainForm : Form, IThemable
         if (settings.Maximized) WindowState = FormWindowState.Maximized;
 
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        string downloads = Path.Combine(home, "Downloads");
+        string downloads = Path.Combine(home, Tr("Downloads"));
         var lt = settings.LeftTabs.Count > 0 ? settings.LeftTabs : new List<string> { home };
         var rt = settings.RightTabs.Count > 0 ? settings.RightTabs : new List<string> { Directory.Exists(downloads) ? downloads : @"C:\" };
         int li = settings.LeftActiveTab, ri = settings.RightActiveTab;
@@ -238,9 +259,28 @@ public class MainForm : Form, IThemable
 
     void Err(string msg) => MessageBox.Show(this, msg, "File Commander", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
+    void ShowOptions()
+    {
+        using var f = new OptionsForm(ThemeManager.FontSize, Loc.Language);
+        if (f.ShowDialog(this) != DialogResult.OK) return;
+
+        bool langChanged = f.LanguageCode != Loc.Language;
+        settings.Language = f.LanguageCode;
+        settings.FontSize = f.FontSize;
+        settings.Save();
+        if (f.FontSize != ThemeManager.FontSize)
+        {
+            ThemeManager.SetFontSize(f.FontSize);
+            ThemeManager.Set(ThemeManager.Current.Dark);
+        }
+        if (langChanged)
+            MessageBox.Show(this, Tr("The language change takes effect after restarting File Commander."),
+                "File Commander", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
     static string Describe(List<FileItem> sel) =>
         sel.Count == 1 ? $"\"{sel[0].Name}\"" :
-        $"{sel.Count} items ({sel.Count(x => !x.IsDir)} files, {sel.Count(x => x.IsDir)} folders)";
+        Fmt("{0} items ({1} files, {2} folders)", sel.Count, sel.Count(x => !x.IsDir), sel.Count(x => x.IsDir));
 
     // =====================================================================
     //  Keyboard
@@ -284,6 +324,7 @@ public class MainForm : Form, IThemable
             case Keys.Control | Keys.D: ShowFavorites(); return true;
             case Keys.Control | Keys.Shift | Keys.D: ToggleTheme(); return true;
             case Keys.Control | Keys.Shift | Keys.S: TreeSize(); return true;
+            case Keys.Control | Keys.Shift | Keys.P: ShowCommandSearch(); return true;
             case Keys.Control | Keys.F3: Active.SetSort(SortField.Name, true); return true;
             case Keys.Control | Keys.F4: Active.SetSort(SortField.Ext, true); return true;
             case Keys.Control | Keys.F5: Active.SetSort(SortField.Date, true); return true;
@@ -322,80 +363,82 @@ public class MainForm : Form, IThemable
     {
         var ms = new MenuStrip { Padding = new Padding(4, 2, 0, 2) };
 
-        var file = new ToolStripMenuItem("&File");
+        var file = new ToolStripMenuItem(Tr("&File"));
         file.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI("Open", "Enter", () => Active.OpenFocused()),
-            MI("Open with…", "", OpenWith, Glyph.OpenWith),
-            MI("View", "F3", View, Glyph.View),
-            MI("Edit", "F4", Edit, Glyph.Edit),
+            MI(Tr("Open"), "Enter", () => Active.OpenFocused()),
+            MI(Tr("Open with…"), "", OpenWith, Glyph.OpenWith),
+            MI(Tr("View"), "F3", View, Glyph.View),
+            MI(Tr("Edit"), "F4", Edit, Glyph.Edit),
             new ToolStripSeparator(),
-            MI("Copy…", "F5", () => CopyMove(false), Glyph.Copy, IconTint.Accent),
-            MI("Move / Rename…", "F6", () => CopyMove(true), Glyph.Move, IconTint.Accent),
-            MI("Rename…", "F2", Rename, Glyph.Rename),
-            MI("New folder…", "F7", MakeDir, Glyph.NewFolder, IconTint.Amber),
-            MI("New file…", "Shift+F4", NewFile, Glyph.NewFile),
-            MI("Delete (Recycle Bin)", "F8 / Del", () => Delete(false), Glyph.Delete, IconTint.Red),
-            MI("Delete permanently", "Shift+Del", () => Delete(true)),
+            MI(Tr("Copy…"), "F5", () => CopyMove(false), Glyph.Copy, IconTint.Accent),
+            MI(Tr("Move / Rename…"), "F6", () => CopyMove(true), Glyph.Move, IconTint.Accent),
+            MI(Tr("Rename…"), "F2", Rename, Glyph.Rename),
+            MI(Tr("New folder…"), "F7", MakeDir, Glyph.NewFolder, IconTint.Amber),
+            MI(Tr("New file…"), "Shift+F4", NewFile, Glyph.NewFile),
+            MI(Tr("Delete (Recycle Bin)"), "F8 / Del", () => Delete(false), Glyph.Delete, IconTint.Red),
+            MI(Tr("Delete permanently"), "Shift+Del", () => Delete(true)),
             new ToolStripSeparator(),
-            MI("Pack to ZIP…", "Alt+F5", Pack, Glyph.Zip),
-            MI("Unpack ZIP…", "Alt+F9", Unpack, Glyph.Unzip),
-            MI("Checksums (MD5/SHA)…", "", Checksum, Glyph.Checksum),
+            MI(Tr("Pack to ZIP…"), "Alt+F5", Pack, Glyph.Zip),
+            MI(Tr("Unpack ZIP…"), "Alt+F9", Unpack, Glyph.Unzip),
+            MI(Tr("Checksums (MD5/SHA)…"), "", Checksum, Glyph.Checksum),
             new ToolStripSeparator(),
-            MI("Properties", "Alt+Enter", Properties, Glyph.Info),
+            MI(Tr("Properties"), "Alt+Enter", Properties, Glyph.Info),
             new ToolStripSeparator(),
-            MI("Exit", "Alt+F4", Close, Glyph.Exit)
+            MI(Tr("Exit"), "Alt+F4", Close, Glyph.Exit)
         });
 
-        var mark = new ToolStripMenuItem("&Mark");
+        var mark = new ToolStripMenuItem(Tr("&Mark"));
         mark.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI("Select all", "Ctrl+A", () => Active.SelectAll()),
-            MI("Deselect all", "", () => Active.DeselectAll()),
-            MI("Select group…", "Num +", () => Active.SelectGroup(true)),
-            MI("Deselect group…", "Num -", () => Active.SelectGroup(false)),
-            MI("Invert selection", "Num *", () => Active.InvertSelection()),
-            MI("Select same extension", "", () => Active.SelectSameExt()),
+            MI(Tr("Select all"), "Ctrl+A", () => Active.SelectAll()),
+            MI(Tr("Deselect all"), "", () => Active.DeselectAll()),
+            MI(Tr("Select group…"), "Num +", () => Active.SelectGroup(true)),
+            MI(Tr("Deselect group…"), "Num -", () => Active.SelectGroup(false)),
+            MI(Tr("Invert selection"), "Num *", () => Active.InvertSelection()),
+            MI(Tr("Select same extension"), "", () => Active.SelectSameExt()),
             new ToolStripSeparator(),
-            MI("Compare directories", "Shift+F2", CompareDirs, Glyph.CompareDirs),
+            MI(Tr("Compare directories"), "Shift+F2", CompareDirs, Glyph.CompareDirs),
             new ToolStripSeparator(),
-            MI("Copy to clipboard", "Ctrl+C", () => ClipboardSet(false), Glyph.Copy),
-            MI("Cut to clipboard", "Ctrl+X", () => ClipboardSet(true), Glyph.Cut),
-            MI("Paste from clipboard", "Ctrl+V", ClipboardPaste, Glyph.Paste),
-            MI("Copy full path(s)", "Ctrl+Shift+C", () => CopyPaths(true)),
-            MI("Copy name(s)", "", () => CopyPaths(false))
+            MI(Tr("Copy to clipboard"), "Ctrl+C", () => ClipboardSet(false), Glyph.Copy),
+            MI(Tr("Cut to clipboard"), "Ctrl+X", () => ClipboardSet(true), Glyph.Cut),
+            MI(Tr("Paste from clipboard"), "Ctrl+V", ClipboardPaste, Glyph.Paste),
+            MI(Tr("Copy full path(s)"), "Ctrl+Shift+C", () => CopyPaths(true)),
+            MI(Tr("Copy name(s)"), "", () => CopyPaths(false))
         });
 
-        var cmds = new ToolStripMenuItem("&Commands");
+        var cmds = new ToolStripMenuItem(Tr("&Commands"));
         cmds.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI("Find files…", "Alt+F7", Search, Glyph.Find),
-            MI("Multi-Rename tool…", "Ctrl+M", MultiRename, Glyph.Rename),
-            MI("Compare files by content…", "", CompareFiles, Glyph.CompareFiles),
-            MI("Synchronize directories…", "", Sync, Glyph.Sync),
-            MI("Disk usage (TreeSize)…", "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
-            MI("Calculate folder sizes", "Alt+Shift+Enter", () => Active.CalcAllSizes()),
-            MI("Quick filter", "Ctrl+F", () => Active.ShowFilter(), Glyph.Filter),
+            MI(Tr("Search commands…"), "Ctrl+Shift+P", ShowCommandSearch, Glyph.Find),
             new ToolStripSeparator(),
-            MI("Swap panels", "Ctrl+U", Swap, Glyph.Swap),
-            MI("Target = Source", "", () => Other.Navigate(Active.CurrentPath)),
-            MI("Open folder in left panel", "Ctrl+Left", () => OpenInSide(left)),
-            MI("Open folder in right panel", "Ctrl+Right", () => OpenInSide(right)),
+            MI(Tr("Find files…"), "Alt+F7", Search, Glyph.Find),
+            MI(Tr("Multi-Rename tool…"), "Ctrl+M", MultiRename, Glyph.Rename),
+            MI(Tr("Compare files by content…"), "", CompareFiles, Glyph.CompareFiles),
+            MI(Tr("Synchronize directories…"), "", Sync, Glyph.Sync),
+            MI(Tr("Disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
+            MI(Tr("Calculate folder sizes"), "Alt+Shift+Enter", () => Active.CalcAllSizes()),
+            MI(Tr("Quick filter"), "Ctrl+F", () => Active.ShowFilter(), Glyph.Filter),
             new ToolStripSeparator(),
-            MI("Favorites / recent folders", "Ctrl+D", ShowFavorites, Glyph.Star, IconTint.Amber),
+            MI(Tr("Swap panels"), "Ctrl+U", Swap, Glyph.Swap),
+            MI(Tr("Target = Source"), "", () => Other.Navigate(Active.CurrentPath)),
+            MI(Tr("Open folder in left panel"), "Ctrl+Left", () => OpenInSide(left)),
+            MI(Tr("Open folder in right panel"), "Ctrl+Right", () => OpenInSide(right)),
             new ToolStripSeparator(),
-            MI("Open in Explorer", "", OpenExplorer, Glyph.Explorer),
-            MI("Command prompt here", "", OpenCmd, Glyph.Terminal),
-            MI("PowerShell here", "", OpenPowerShell, Glyph.Terminal),
-            MI("Windows Terminal here", "", OpenTerminal, Glyph.Terminal)
+            MI(Tr("Favorites / recent folders"), "Ctrl+D", ShowFavorites, Glyph.Star, IconTint.Amber),
+            new ToolStripSeparator(),
+            MI(Tr("Open in Explorer"), "", OpenExplorer, Glyph.Explorer),
+            MI(Tr("Command prompt here"), "", OpenCmd, Glyph.Terminal),
+            MI(Tr("PowerShell here"), "", OpenPowerShell, Glyph.Terminal),
+            MI(Tr("Windows Terminal here"), "", OpenTerminal, Glyph.Terminal)
         });
 
-        var view = new ToolStripMenuItem("&View");
-        miHidden = MI("Show hidden / system files", "Ctrl+H", ToggleHidden);
+        var view = new ToolStripMenuItem(Tr("&View"));
+        miHidden = MI(Tr("Show hidden / system files"), "Ctrl+H", ToggleHidden);
         miHidden.Checked = settings.ShowHidden;
-        miDark = MI("Dark mode", "Ctrl+Shift+D", ToggleTheme);
+        miDark = MI(Tr("Dark mode"), "Ctrl+Shift+D", ToggleTheme);
         ToolStripMenuItem miHover = null;
-        miHover = MI("Image preview on mouse hover", "", () =>
+        miHover = MI(Tr("Image preview on mouse hover"), "", () =>
         {
             settings.HoverPreview = HoverPreviewer.Enabled = !HoverPreviewer.Enabled;
             miHover.Checked = settings.HoverPreview;
@@ -408,30 +451,32 @@ public class MainForm : Form, IThemable
             miDark,
             miHidden,
             miHover,
-            MI("Refresh", "Ctrl+R", RefreshBoth, Glyph.Refresh),
+            MI(Tr("Refresh"), "Ctrl+R", RefreshBoth, Glyph.Refresh),
             new ToolStripSeparator(),
-            MI("New tab", "Ctrl+T", () => Active.NewTab(), Glyph.Add),
-            MI("Close tab", "Ctrl+W", () => Active.CloseTab(), Glyph.Close),
-            MI("Next tab", "Ctrl+Tab", () => Active.NextTab(1)),
+            MI(Tr("New tab"), "Ctrl+T", () => Active.NewTab(), Glyph.Add),
+            MI(Tr("Close tab"), "Ctrl+W", () => Active.CloseTab(), Glyph.Close),
+            MI(Tr("Next tab"), "Ctrl+Tab", () => Active.NextTab(1)),
             new ToolStripSeparator(),
-            MI("Sort by name", "Ctrl+F3", () => Active.SetSort(SortField.Name, true)),
-            MI("Sort by extension", "Ctrl+F4", () => Active.SetSort(SortField.Ext, true)),
-            MI("Sort by date", "Ctrl+F5", () => Active.SetSort(SortField.Date, true)),
-            MI("Sort by size", "Ctrl+F6", () => Active.SetSort(SortField.Size, true))
+            MI(Tr("Sort by name"), "Ctrl+F3", () => Active.SetSort(SortField.Name, true)),
+            MI(Tr("Sort by extension"), "Ctrl+F4", () => Active.SetSort(SortField.Ext, true)),
+            MI(Tr("Sort by date"), "Ctrl+F5", () => Active.SetSort(SortField.Date, true)),
+            MI(Tr("Sort by size"), "Ctrl+F6", () => Active.SetSort(SortField.Size, true))
         });
 
-        var opts = new ToolStripMenuItem("&Options");
+        var opts = new ToolStripMenuItem(Tr("&Options"));
         opts.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI("External editor (F4)…", "", SetEditor, Glyph.Edit),
-            MI("Open settings folder", "", () => Process.Start(new ProcessStartInfo("explorer.exe", Util.Quote(Path.GetDirectoryName(AppSettings.FilePath)!)) { UseShellExecute = true }), Glyph.Settings)
+            MI(Tr("Language and font size…"), "", ShowOptions, Glyph.Settings),
+            new ToolStripSeparator(),
+            MI(Tr("External editor (F4)…"), "", SetEditor, Glyph.Edit),
+            MI(Tr("Open settings folder"), "", () => Process.Start(new ProcessStartInfo("explorer.exe", Util.Quote(Path.GetDirectoryName(AppSettings.FilePath)!)) { UseShellExecute = true }), Glyph.Settings)
         });
 
-        var help = new ToolStripMenuItem("&Help");
+        var help = new ToolStripMenuItem(Tr("&Help"));
         help.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI("Keyboard shortcuts", "F1", ShowHelp, Glyph.Keyboard),
-            MI("About File Commander", "", ShowAbout, Glyph.Info)
+            MI(Tr("Keyboard shortcuts"), "F1", ShowHelp, Glyph.Keyboard),
+            MI(Tr("About File Commander"), "", ShowAbout, Glyph.Info)
         });
 
         ms.Items.AddRange(new ToolStripItem[] { file, mark, cmds, view, opts, help });
@@ -457,39 +502,39 @@ public class MainForm : Form, IThemable
         }
         void Sep() => ts.Items.Add(new ToolStripSeparator());
 
-        B("Refresh", "Refresh (Ctrl+R)", RefreshBoth, Glyph.Refresh, iconOnly: true);
-        B("Back", "Back (Alt+Left)", () => Active.GoBack(), Glyph.Back, iconOnly: true);
-        B("Forward", "Forward (Alt+Right)", () => Active.GoForward(), Glyph.Forward, iconOnly: true);
-        B("Up", "Parent folder (Backspace)", () => Active.GoUp(), Glyph.Up, iconOnly: true);
-        B("New tab", "New tab (Ctrl+T)", () => Active.NewTab(), Glyph.Add, iconOnly: true);
+        B(Tr("Refresh"), Tr("Refresh (Ctrl+R)"), RefreshBoth, Glyph.Refresh, iconOnly: true);
+        B("Back", Tr("Back (Alt+Left)"), () => Active.GoBack(), Glyph.Back, iconOnly: true);
+        B("Forward", Tr("Forward (Alt+Right)"), () => Active.GoForward(), Glyph.Forward, iconOnly: true);
+        B("Up", Tr("Parent folder (Backspace)"), () => Active.GoUp(), Glyph.Up, iconOnly: true);
+        B(Tr("New tab"), Tr("New tab (Ctrl+T)"), () => Active.NewTab(), Glyph.Add, iconOnly: true);
         Sep();
-        B("View", "View file (F3)", View, Glyph.View);
-        B("Edit", "Edit file (F4)", Edit, Glyph.Edit);
-        B("Copy", "Copy to other panel (F5)", () => CopyMove(false), Glyph.Copy, IconTint.Accent);
-        B("Move", "Move to other panel (F6)", () => CopyMove(true), Glyph.Move, IconTint.Accent);
-        B("Folder", "Create folder (F7)", MakeDir, Glyph.NewFolder, IconTint.Amber);
-        B("Delete", "Delete to Recycle Bin (F8 / Del)", () => Delete(false), Glyph.Delete, IconTint.Red);
+        B(Tr("View"), Tr("View file (F3)"), View, Glyph.View);
+        B(Tr("Edit"), Tr("Edit file (F4)"), Edit, Glyph.Edit);
+        B(Tr("Copy"), Tr("Copy to other panel (F5)"), () => CopyMove(false), Glyph.Copy, IconTint.Accent);
+        B(Tr("Move"), Tr("Move to other panel (F6)"), () => CopyMove(true), Glyph.Move, IconTint.Accent);
+        B(Tr("Folder"), Tr("Create folder (F7)"), MakeDir, Glyph.NewFolder, IconTint.Amber);
+        B(Tr("Delete"), Tr("Delete to Recycle Bin (F8 / Del)"), () => Delete(false), Glyph.Delete, IconTint.Red);
         Sep();
-        B("Find", "Find files (Alt+F7)", Search, Glyph.Find);
-        B("Rename", "Multi-Rename tool (Ctrl+M)", MultiRename, Glyph.Rename);
-        B("Compare", "Compare directories – mark differences (Shift+F2)", CompareDirs, Glyph.CompareDirs);
-        B("Sync", "Synchronize directories", Sync, Glyph.Sync, IconTint.Green);
-        B("Diff", "Compare two files by content", CompareFiles, Glyph.CompareFiles);
-        B("TreeSize", "Disk usage – which folders use the most space (Ctrl+Shift+S)", TreeSize, Glyph.Pie, IconTint.Accent);
+        B("Find", Tr("Find files (Alt+F7)"), Search, Glyph.Find);
+        B(Tr("Rename"), Tr("Multi-Rename tool (Ctrl+M)"), MultiRename, Glyph.Rename);
+        B(Tr("Compare"), Tr("Compare directories – mark differences (Shift+F2)"), CompareDirs, Glyph.CompareDirs);
+        B("Sync", Tr("Synchronize directories"), Sync, Glyph.Sync, IconTint.Green);
+        B("Diff", Tr("Compare two files by content"), CompareFiles, Glyph.CompareFiles);
+        B("TreeSize", Tr("Disk usage – which folders use the most space (Ctrl+Shift+S)"), TreeSize, Glyph.Pie, IconTint.Accent);
         Sep();
-        B("Zip", "Pack selected files to ZIP (Alt+F5)", Pack, Glyph.Zip);
-        B("Unzip", "Unpack ZIP archive (Alt+F9)", Unpack, Glyph.Unzip);
-        B("Checksum", "MD5 / SHA checksums", Checksum, Glyph.Checksum, iconOnly: true);
+        B("Zip", Tr("Pack selected files to ZIP (Alt+F5)"), Pack, Glyph.Zip);
+        B("Unzip", Tr("Unpack ZIP archive (Alt+F9)"), Unpack, Glyph.Unzip);
+        B("Checksum", Tr("MD5 / SHA checksums"), Checksum, Glyph.Checksum, iconOnly: true);
         Sep();
-        tbHidden = B("Hidden", "Show hidden / system files (Ctrl+H)", ToggleHidden, Glyph.Hidden, iconOnly: true);
+        tbHidden = B("Hidden", Tr("Show hidden / system files (Ctrl+H)"), ToggleHidden, Glyph.Hidden, iconOnly: true);
         tbHidden.Checked = settings.ShowHidden;
-        B("Swap", "Swap panels (Ctrl+U)", Swap, Glyph.Swap, iconOnly: true);
-        B("Terminal", "Open command prompt here", OpenCmd, Glyph.Terminal, iconOnly: true);
-        B("Explorer", "Open current folder in Explorer", OpenExplorer, Glyph.Explorer, iconOnly: true);
+        B("Swap", Tr("Swap panels (Ctrl+U)"), Swap, Glyph.Swap, iconOnly: true);
+        B("Terminal", Tr("Open command prompt here"), OpenCmd, Glyph.Terminal, iconOnly: true);
+        B("Explorer", Tr("Open current folder in Explorer"), OpenExplorer, Glyph.Explorer, iconOnly: true);
 
-        var about = B("About", "Version and author", ShowAbout, Glyph.Info);
+        var about = B("About", Tr("Version and author"), ShowAbout, Glyph.Info);
         about.Alignment = ToolStripItemAlignment.Right;
-        tbTheme = B("Dark", "Switch to dark mode (Ctrl+Shift+D)", ToggleTheme, Glyph.Moon, IconTint.Amber);
+        tbTheme = B(Tr("Dark"), Tr("Switch to dark mode (Ctrl+Shift+D)"), ToggleTheme, Glyph.Moon, IconTint.Amber);
         tbTheme.Alignment = ToolStripItemAlignment.Right;
         return ts;
     }
@@ -499,35 +544,35 @@ public class MainForm : Form, IThemable
         var c = new ContextMenuStrip();
         c.Items.AddRange(new ToolStripItem[]
         {
-            MI("Open", "Enter", () => Active.OpenFocused()),
-            MI("Open with…", "", OpenWith, Glyph.OpenWith),
-            MI("View", "F3", View, Glyph.View),
-            MI("Edit", "F4", Edit, Glyph.Edit),
+            MI(Tr("Open"), "Enter", () => Active.OpenFocused()),
+            MI(Tr("Open with…"), "", OpenWith, Glyph.OpenWith),
+            MI(Tr("View"), "F3", View, Glyph.View),
+            MI(Tr("Edit"), "F4", Edit, Glyph.Edit),
             new ToolStripSeparator(),
-            MI("Cut", "Ctrl+X", () => ClipboardSet(true), Glyph.Cut),
-            MI("Copy", "Ctrl+C", () => ClipboardSet(false), Glyph.Copy),
-            MI("Paste", "Ctrl+V", ClipboardPaste, Glyph.Paste),
-            MI("Copy full path", "Ctrl+Shift+C", () => CopyPaths(true)),
-            MI("Copy name", "", () => CopyPaths(false)),
+            MI(Tr("Cut"), "Ctrl+X", () => ClipboardSet(true), Glyph.Cut),
+            MI(Tr("Copy"), "Ctrl+C", () => ClipboardSet(false), Glyph.Copy),
+            MI(Tr("Paste"), "Ctrl+V", ClipboardPaste, Glyph.Paste),
+            MI(Tr("Copy full path"), "Ctrl+Shift+C", () => CopyPaths(true)),
+            MI(Tr("Copy name"), "", () => CopyPaths(false)),
             new ToolStripSeparator(),
-            MI("Copy to other panel…", "F5", () => CopyMove(false), Glyph.Copy, IconTint.Accent),
-            MI("Move to other panel…", "F6", () => CopyMove(true), Glyph.Move, IconTint.Accent),
-            MI("Rename…", "F2", Rename, Glyph.Rename),
-            MI("Delete", "Del", () => Delete(false), Glyph.Delete, IconTint.Red),
+            MI(Tr("Copy to other panel…"), "F5", () => CopyMove(false), Glyph.Copy, IconTint.Accent),
+            MI(Tr("Move to other panel…"), "F6", () => CopyMove(true), Glyph.Move, IconTint.Accent),
+            MI(Tr("Rename…"), "F2", Rename, Glyph.Rename),
+            MI(Tr("Delete"), "Del", () => Delete(false), Glyph.Delete, IconTint.Red),
             new ToolStripSeparator(),
-            MI("New folder…", "F7", MakeDir, Glyph.NewFolder, IconTint.Amber),
-            MI("New file…", "Shift+F4", NewFile, Glyph.NewFile),
+            MI(Tr("New folder…"), "F7", MakeDir, Glyph.NewFolder, IconTint.Amber),
+            MI(Tr("New file…"), "Shift+F4", NewFile, Glyph.NewFile),
             new ToolStripSeparator(),
-            MI("Pack to ZIP…", "Alt+F5", Pack, Glyph.Zip),
-            MI("Unpack ZIP…", "Alt+F9", Unpack, Glyph.Unzip),
-            MI("Checksums…", "", Checksum, Glyph.Checksum),
-            MI("Calculate folder size", "Space", () => { var f = Active.FocusedItem; if (f is { IsDir: true }) Active.CalcSize(f); }),
-            MI("Analyze disk usage (TreeSize)…", "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
+            MI(Tr("Pack to ZIP…"), "Alt+F5", Pack, Glyph.Zip),
+            MI(Tr("Unpack ZIP…"), "Alt+F9", Unpack, Glyph.Unzip),
+            MI(Tr("Checksums…"), "", Checksum, Glyph.Checksum),
+            MI(Tr("Calculate folder size"), "Space", () => { var f = Active.FocusedItem; if (f is { IsDir: true }) Active.CalcSize(f); }),
+            MI(Tr("Analyze disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
             new ToolStripSeparator(),
-            MI("Show in Explorer", "", OpenExplorer, Glyph.Explorer),
-            MI("Command prompt here", "", OpenCmd, Glyph.Terminal),
+            MI(Tr("Show in Explorer"), "", OpenExplorer, Glyph.Explorer),
+            MI(Tr("Command prompt here"), "", OpenCmd, Glyph.Terminal),
             new ToolStripSeparator(),
-            MI("Properties", "Alt+Enter", Properties, Glyph.Info)
+            MI(Tr("Properties"), "Alt+Enter", Properties, Glyph.Info)
         });
         return c;
     }
@@ -565,7 +610,7 @@ public class MainForm : Form, IThemable
                 WorkingDirectory = Path.GetDirectoryName(p)
             });
         }
-        catch (Exception ex) { Err($"Cannot start editor '{settings.Editor}':\n{ex.Message}"); }
+        catch (Exception ex) { Err(Fmt("Cannot start editor '{0}':\n{1}", settings.Editor, ex.Message)); }
     }
 
     void OpenWith()
@@ -584,7 +629,7 @@ public class MainForm : Form, IThemable
 
     void NewFile()
     {
-        var name = InputDialog.Show(this, "New file", "File name:", "New Text Document.txt", true);
+        var name = InputDialog.Show(this, Tr("New file"), Tr("File name:"), Tr("New Text Document.txt"), true);
         if (string.IsNullOrWhiteSpace(name)) return;
         var p = Path.Combine(Active.CurrentPath, name.Trim());
         try
@@ -598,7 +643,7 @@ public class MainForm : Form, IThemable
 
     void MakeDir()
     {
-        var name = InputDialog.Show(this, "New folder", @"Folder name (use \ to create nested folders):", "New Folder");
+        var name = InputDialog.Show(this, Tr("New folder"), Tr("Folder name (use \\ to create nested folders):"), "New Folder");
         if (string.IsNullOrWhiteSpace(name)) return;
         try
         {
@@ -615,7 +660,7 @@ public class MainForm : Form, IThemable
         if (sel.Count == 0) return;
         if (sel.Count > 1) { MultiRename(); return; }
         var it = sel[0];
-        var nn = InputDialog.Show(this, "Rename", $"Rename \"{it.Name}\" to:", it.Name, !it.IsDir);
+        var nn = InputDialog.Show(this, Tr("Rename"), Fmt("Rename \"{0}\" to:", it.Name), it.Name, !it.IsDir);
         if (string.IsNullOrWhiteSpace(nn) || nn == it.Name) return;
         nn = nn.Trim();
         string dest = Path.Combine(Path.GetDirectoryName(it.FullPath)!, nn);
@@ -641,9 +686,9 @@ public class MainForm : Form, IThemable
     {
         var sel = Active.GetSelected();
         if (sel.Count == 0) return;
-        string verb = move ? "Move" : "Copy";
-        string input = InputDialog.Show(this, move ? "Move / Rename" : "Copy",
-            $"{verb} {Describe(sel)} to:", Util.WithSep(Other.CurrentPath));
+        string verb = move ? Tr("Move") : Tr("Copy");
+        string input = InputDialog.Show(this, move ? Tr("Move / Rename") : Tr("Copy"),
+            Fmt("{0} {1} to:", verb, Describe(sel)), Util.WithSep(Other.CurrentPath));
         if (input == null) return;
         input = Environment.ExpandEnvironmentVariables(input.Trim().Trim('"'));
         if (input == "") return;
@@ -671,9 +716,9 @@ public class MainForm : Form, IThemable
         var paths = sel.Select(x => x.FullPath).ToList();
         bool recycle = !permanent && Util.SupportsRecycleBin(paths[0]);
         string msg = recycle
-            ? $"Move {Describe(sel)} to the Recycle Bin?"
-            : (permanent ? "" : "This location has no Recycle Bin.\n\n") + $"PERMANENTLY delete {Describe(sel)}?\nThis cannot be undone.";
-        if (MessageBox.Show(this, msg, "Delete", MessageBoxButtons.YesNo,
+            ? Fmt("Move {0} to the Recycle Bin?", Describe(sel))
+            : (permanent ? "" : Tr("This location has no Recycle Bin.\n\n")) + Fmt("PERMANENTLY delete {0}?\nThis cannot be undone.", Describe(sel));
+        if (MessageBox.Show(this, msg, Tr("Delete"), MessageBoxButtons.YesNo,
                 recycle ? MessageBoxIcon.Question : MessageBoxIcon.Warning,
                 recycle ? MessageBoxDefaultButton.Button1 : MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         if (recycle)
@@ -690,10 +735,10 @@ public class MainForm : Form, IThemable
         if (sel.Count == 0) return;
         string name = sel.Count == 1 ? sel[0].BaseName : Util.TabTitle(Active.CurrentPath).Trim('\\', ':');
         if (string.IsNullOrWhiteSpace(name)) name = "archive";
-        var dest = InputDialog.Show(this, "Pack to ZIP", $"Pack {Describe(sel)} into:", Path.Combine(Other.CurrentPath, name + ".zip"), true);
+        var dest = InputDialog.Show(this, Tr("Pack to ZIP"), Fmt("Pack {0} into:", Describe(sel)), Path.Combine(Other.CurrentPath, name + ".zip"), true);
         if (string.IsNullOrWhiteSpace(dest)) return;
         dest = Path.GetFullPath(Path.Combine(Active.CurrentPath, dest.Trim().Trim('"')));
-        if (File.Exists(dest) && MessageBox.Show(this, $"{dest}\nalready exists. Overwrite?", "Pack",
+        if (File.Exists(dest) && MessageBox.Show(this, Fmt("{0}\nalready exists. Overwrite?", dest), Tr("Pack"),
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         FileOperation.Start(this, OpKind.Pack, sel.Select(x => x.FullPath).ToList(), dest, null, RefreshBoth);
     }
@@ -703,9 +748,9 @@ public class MainForm : Form, IThemable
         var sel = Active.GetSelected().Where(x => !x.IsDir).ToList();
         var zips = sel.Where(x => x.Ext.Equals("zip", StringComparison.OrdinalIgnoreCase)).ToList();
         if (zips.Count == 0 && sel.Count == 1) zips = sel; // try any single file (jar, nupkg, docx …)
-        if (zips.Count == 0) { Err("Select one or more ZIP archives."); return; }
+        if (zips.Count == 0) { Err(Tr("Select one or more ZIP archives.")); return; }
         string def = zips.Count == 1 ? Path.Combine(Other.CurrentPath, zips[0].BaseName) : Other.CurrentPath;
-        var dest = InputDialog.Show(this, "Unpack", $"Unpack {Describe(zips)} to folder:", def);
+        var dest = InputDialog.Show(this, Tr("Unpack"), Fmt("Unpack {0} to folder:", Describe(zips)), def);
         if (string.IsNullOrWhiteSpace(dest)) return;
         dest = Path.GetFullPath(Path.Combine(Active.CurrentPath, dest.Trim().Trim('"')));
         FileOperation.Start(this, OpKind.Unpack, zips.Select(x => x.FullPath).ToList(), dest, null, RefreshBoth);
@@ -783,13 +828,13 @@ public class MainForm : Form, IThemable
         left.SetMarks(ml);
         right.SetMarks(mr);
         MessageBox.Show(this,
-            $"Left panel:   {nL} newer,  {uL} only here\n" +
-            $"Right panel:  {nR} newer,  {uR} only here\n" +
-            $"Same date but different size:  {diff}\n" +
-            $"Identical:  {eq}\n\n" +
+            Fmt("Left panel:   {0} newer,  {1} only here", nL, uL) + "\n" +
+            Fmt("Right panel:  {0} newer,  {1} only here", nR, uR) + "\n" +
+            Fmt("Same date but different size:  {0}", diff) + "\n" +
+            Fmt("Identical:  {0}", eq) + "\n\n" +
             "Newer and unique files are now selected in both panels — press F5 to copy them across.\n\n" +
             "Colors:  red = newer,  green = only here,  orange = size differs,  gray = older",
-            "Compare directories", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Tr("Compare directories"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     void CompareFiles()
@@ -869,7 +914,7 @@ public class MainForm : Form, IThemable
 
     void SetEditor()
     {
-        var e = InputDialog.Show(this, "External editor", "Program used by F4 (e.g. notepad.exe, code, notepad++.exe):", settings.Editor);
+        var e = InputDialog.Show(this, Tr("External editor"), Tr("Program used by F4 (e.g. notepad.exe, code, notepad++.exe):"), settings.Editor);
         if (string.IsNullOrWhiteSpace(e)) return;
         settings.Editor = e.Trim();
         settings.Save();
@@ -877,7 +922,7 @@ public class MainForm : Form, IThemable
 
     void ShowFavorites()
     {
-        var m = new ContextMenuStrip();
+        var m = new ContextMenuStrip { Font = ThemeManager.UiFont };
         foreach (var fav in settings.Favorites)
         {
             var p = fav;
@@ -891,15 +936,15 @@ public class MainForm : Form, IThemable
                 m.Items.Add($"{label}   ({path})", null, (s, e) => Active.Navigate(path));
         }
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Special("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        Special("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        Special("Downloads", Path.Combine(home, "Downloads"));
-        Special("User folder", home);
-        Special("OneDrive", Environment.GetEnvironmentVariable("OneDrive"));
-        Special("AppData", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
-        Special("Temp", Path.GetTempPath().TrimEnd('\\'));
+        Special(Tr("Desktop"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        Special(Tr("Documents"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        Special(Tr("Downloads"), Path.Combine(home, Tr("Downloads")));
+        Special(Tr("User folder"), home);
+        Special(Tr("OneDrive"), Environment.GetEnvironmentVariable(Tr("OneDrive")));
+        Special(Tr("AppData"), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+        Special(Tr("Temp"), Path.GetTempPath().TrimEnd('\\'));
 
-        var recent = new ToolStripMenuItem("Recent folders");
+        var recent = new ToolStripMenuItem(Tr("Recent folders"));
         foreach (var r in left.RecentDirs.Concat(right.RecentDirs).Distinct(StringComparer.OrdinalIgnoreCase).Take(20))
         {
             var p = r;
@@ -914,9 +959,9 @@ public class MainForm : Form, IThemable
         m.Items.Add(new ToolStripSeparator());
         string cur = Active.CurrentPath;
         if (!settings.Favorites.Any(f => Util.SamePath(f, cur)))
-            m.Items.Add("Add current folder to favorites", null, (s, e) => { settings.Favorites.Add(cur); settings.Save(); });
+            m.Items.Add(Tr("Add current folder to favorites"), null, (s, e) => { settings.Favorites.Add(cur); settings.Save(); });
         else
-            m.Items.Add("Remove current folder from favorites", null, (s, e) =>
+            m.Items.Add(Tr("Remove current folder from favorites"), null, (s, e) =>
             {
                 settings.Favorites.RemoveAll(f => Util.SamePath(f, cur));
                 settings.Save();
@@ -1020,9 +1065,7 @@ public class MainForm : Form, IThemable
     }
 
     // =====================================================================
-    void ShowHelp()
-    {
-        const string text = """
+    static readonly string HelpEn = """
             FILE COMMANDER – KEYBOARD SHORTCUTS
             ===================================
 
@@ -1068,6 +1111,7 @@ public class MainForm : Form, IThemable
                                   largest files, file types; Del = delete to Recycle Bin
               Commands menu       Synchronize directories, compare files by content,
                                   checksums, folder sizes, terminal / Explorer here
+              Ctrl+Shift+P        Search commands by name and run one
               Ctrl+H              Show / hide hidden files
               Ctrl+R              Refresh
               Ctrl+F3..F6         Sort by name / ext / date / size
@@ -1076,7 +1120,66 @@ public class MainForm : Form, IThemable
               Runs commands in the current folder (cmd /k). "cd <dir>" and "d:" navigate.
               Ctrl+Enter in a panel inserts the file name into the command line.
             """;
-        using var f = new TextForm("Keyboard shortcuts", text, new Size(760, 680));
+
+    static readonly string HelpDe = """
+            DATEI-COMMANDER – TASTENKÜRZEL
+            ==============================
+
+            Navigation
+              Tab                 Zwischen linkem und rechtem Fenster wechseln
+              Enter               Ordner öffnen / Datei starten
+              Rücktaste           Übergeordneter Ordner
+              Alt+Links / Rechts  Verlauf zurück / vorwärts  (auch Maus-Zurück/Vor-Tasten)
+              Strg+Links / Rechts Ordner unter dem Cursor (sonst aktueller Ordner) im linken / rechten Fenster zeigen
+              Strg+U              Fenster tauschen
+              Strg+D              Favoriten, Spezialordner, letzte Ordner
+              Strg+T / Strg+W     Neuer Tab / Tab schließen  (Mittelklick auf einen Tab schließt ihn)
+              Strg+Tab            Nächster Tab
+              Buchstaben tippen   Zur Datei springen, die mit diesen Buchstaben beginnt
+              Strg+F              Schnellfilter (Platzhalter erlaubt, Esc schließt)
+
+            Auswahl
+              Einfg               Auswahl umschalten und nach unten gehen
+              Leertaste           Auswahl umschalten  (bei Ordnern: Größe berechnen)
+              Umschalt/Strg+Klick Übliche Mehrfachauswahl
+              Strg+A              Alle auswählen
+              Num + / Num -       Gruppe per Maske auswählen / abwählen (*.txt;*.log, !*.bak)
+              Num *               Auswahl umkehren
+
+            Dateioperationen
+              F2 / Umschalt+F6    Umbenennen  (mehrere ausgewählt → Mehrfach-Umbenennen)
+              F3                  Anzeigen (Text / Hex / Bild; N/P = nächste/vorherige Datei)
+              F4                  Im externen Editor bearbeiten   Umschalt+F4  Neue Datei
+              F5                  In anderes Fenster kopieren     F6  Verschieben / umbenennen
+              F7                  Neuer Ordner  (verschachtelt: a\b\c)
+              F8 / Entf           In den Papierkorb löschen       Umschalt+Entf  Endgültig löschen
+              Strg+C / X / V      Kopieren / ausschneiden / einfügen (funktioniert mit dem Explorer)
+              Strg+Umschalt+C     Vollständige Pfade als Text kopieren
+              Alt+Enter           Eigenschaften
+              Alt+F5 / Alt+F9     Als ZIP packen / ZIP entpacken
+              Drag & Drop         Kopieren (Umschalt halten zum Verschieben), auch zum und vom Explorer
+
+            Werkzeuge
+              Alt+F7              Dateien suchen (Namensmasken + Textinhalt)
+              Strg+M              Mehrfach-Umbenennen ([N] [E] [C] [P] [JJJJMMTT]-Masken, Regex)
+              Umschalt+F2         Ordner vergleichen (markiert neuere und nur vorhandene Dateien)
+              Strg+Umschalt+S     Speicherplatz-Analyse (TreeSize): Ordnerbaum nach Größe, Kachelansicht,
+                                  größte Dateien, Dateitypen; Entf = in den Papierkorb
+              Menü Befehle        Ordner synchronisieren, Dateien inhaltlich vergleichen, Prüfsummen,
+                                  Ordnergrößen, Terminal / Explorer hier
+              Strg+Umschalt+P     Befehle nach Namen suchen und ausführen
+              Strg+H              Versteckte Dateien ein-/ausblenden
+              Strg+R              Aktualisieren
+              Strg+F3..F6         Sortieren nach Name / Erweiterung / Datum / Größe
+
+            Befehlszeile (unten)
+              Führt Befehle im aktuellen Ordner aus (cmd /k). "cd <Ordner>" und "d:" wechseln den Ordner.
+              Strg+Enter im Fenster fügt den Dateinamen in die Befehlszeile ein.
+            """;
+
+    void ShowHelp()
+    {
+        using var f = new TextForm(Tr("Keyboard shortcuts"), German ? HelpDe : HelpEn, new Size(760, 680));
         f.ShowDialog(this);
     }
 }

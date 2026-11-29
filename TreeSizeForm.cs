@@ -31,7 +31,7 @@ sealed class ScanContext
     public void AddFile(FileInfo fi, long len)
     {
         string ext = Path.GetExtension(fi.Name);
-        ext = ext.Length == 0 ? "(no extension)" : ext.ToLowerInvariant();
+        ext = ext.Length == 0 ? Tr("(no extension)") : ext.ToLowerInvariant();
         Ext[ext] = Ext.TryGetValue(ext, out var e) ? (e.size + len, e.count + 1) : (len, 1);
         if (Top.Count < TopN) Top.Enqueue((fi.FullName, len, fi.LastWriteTime), len);
         else if (Top.TryPeek(out _, out long min) && len > min) Top.EnqueueDequeue((fi.FullName, len, fi.LastWriteTime), len);
@@ -153,7 +153,7 @@ sealed class SizeScanner
         if (fileCount > 0)
             children.Add(new SizeNode
             {
-                Name = fileCount == 1 ? "[1 file]" : $"[{fileCount:N0} files]",
+                Name = fileCount == 1 ? Tr("[1 file]") : Fmt("[{0} files]", fileCount.ToString("N0")),
                 FullPath = node.FullPath,
                 IsFilesNode = true,
                 Size = fileBytes,
@@ -421,7 +421,8 @@ public class TreeSizeForm : Form
     readonly ToolStripStatusLabel lblStatus, lblDrive;
     readonly ToolStripProgressBar progress;
     readonly System.Windows.Forms.Timer progressTimer = new() { Interval = 250 };
-    readonly Font boldFont;
+    Font boldCache;
+    Font boldFont { get { if (boldCache == null || boldCache.Size != Font.Size || !ReferenceEquals(boldCache.FontFamily, Font.FontFamily)) boldCache = new Font(Font, FontStyle.Bold); return boldCache; } }
     readonly int indent;
     Bitmap folderBmp;
 
@@ -440,42 +441,42 @@ public class TreeSizeForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Disk Usage – TreeSize";
+        Text = Tr("Disk Usage – TreeSize");
         ClientSize = new Size(1280, 780);
         MinimumSize = new Size(800, 450);
         StartPosition = FormStartPosition.WindowsDefaultLocation;
         Icon = AppIcon.Create();
         KeyPreview = true;
-        boldFont = new Font(Font, FontStyle.Bold);
+
         indent = LogicalToDeviceUnits(16);
 
         // ---------- top bar ----------
         bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(6, 3, 6, 3), CanOverflow = false };
-        tPath = new ToolStripTextBox { AutoSize = false, Width = 300, Text = startPath, ToolTipText = "Folder or drive to analyze" };
+        tPath = new ToolStripTextBox { AutoSize = false, Width = 300, Text = startPath, ToolTipText = Tr("Folder or drive to analyze") };
         tPath.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; StartScan(tPath.Text); } };
-        var bBrowse = IconBtn("", "Choose folder…", Glyph.Explorer, IconTint.Amber, () =>
+        var bBrowse = IconBtn("", Tr("Choose folder…"), Glyph.Explorer, IconTint.Amber, () =>
         {
             using var d = new FolderBrowserDialog { SelectedPath = tPath.Text };
             if (d.ShowDialog(this) == DialogResult.OK) { tPath.Text = d.SelectedPath; StartScan(d.SelectedPath); }
         });
-        bDrives = new ToolStripDropDownButton("Drives") { Tag = new IconSpec(Glyph.Drive), ToolTipText = "Analyze a whole drive" };
+        bDrives = new ToolStripDropDownButton(Tr("Drives")) { Tag = new IconSpec(Glyph.Drive), ToolTipText = Tr("Analyze a whole drive") };
         foreach (var drv in DriveInfo.GetDrives())
         {
             var root = drv.Name;
             bDrives.DropDownItems.Add($"{root}   ({drv.DriveType})", null, (s, e) => { tPath.Text = root; StartScan(root); });
         }
-        bScan = IconBtn("Scan", "Start scan (F5)", Glyph.Play, IconTint.Green, () => StartScan(tPath.Text), true);
-        bStop = IconBtn("Stop", "Stop scan (Esc)", Glyph.Stop, IconTint.Red, () => cts?.Cancel(), true);
+        bScan = IconBtn(Tr("Scan"), Tr("Start scan (F5)"), Glyph.Play, IconTint.Green, () => StartScan(tPath.Text), true);
+        bStop = IconBtn(Tr("Stop"), Tr("Stop scan (Esc)"), Glyph.Stop, IconTint.Red, () => cts?.Cancel(), true);
         bStop.Enabled = false;
-        var bUp = IconBtn("", "Analyze parent folder", Glyph.Up, IconTint.Fore, () =>
+        var bUp = IconBtn("", Tr("Analyze parent folder"), Glyph.Up, IconTint.Fore, () =>
         {
             var p = Directory.GetParent(tPath.Text.TrimEnd('\\'));
             if (p != null) { tPath.Text = p.FullName; StartScan(p.FullName); }
         });
-        var bOpen = IconBtn("Open in panel", "Show selected item in the file panel (Enter)", Glyph.Forward, IconTint.Accent, () => OpenSelected(FilesActive), true);
+        var bOpen = IconBtn(Tr("Open in panel"), Tr("Show selected item in the file panel (Enter)"), Glyph.Forward, IconTint.Accent, () => OpenSelected(FilesActive), true);
         bar.Items.AddRange(new ToolStripItem[]
         {
-            new ToolStripLabel("Folder:"), tPath, bBrowse, bUp, bDrives, new ToolStripSeparator(), bScan, bStop,
+            new ToolStripLabel(Tr("Folder:")), tPath, bBrowse, bUp, bDrives, new ToolStripSeparator(), bScan, bStop,
             new ToolStripSeparator(), bOpen
         });
         bar.Resize += (s, e) => FitPathBox();
@@ -494,12 +495,12 @@ public class TreeSizeForm : Form
             SmallImageList = new ImageList { ImageSize = new Size(1, LogicalToDeviceUnits(22)) }
         };
         DoubleBuffer(tree);
-        tree.Columns.Add("Folder", LogicalToDeviceUnits(280));
-        tree.Columns.Add("Size", LogicalToDeviceUnits(90), HorizontalAlignment.Right);
-        tree.Columns.Add("% of parent", LogicalToDeviceUnits(140));
-        tree.Columns.Add("Files", LogicalToDeviceUnits(80), HorizontalAlignment.Right);
-        tree.Columns.Add("Folders", LogicalToDeviceUnits(70), HorizontalAlignment.Right);
-        tree.Columns.Add("Last change", LogicalToDeviceUnits(120));
+        tree.Columns.Add(Tr("Folder"), LogicalToDeviceUnits(280));
+        tree.Columns.Add(Tr("Size"), LogicalToDeviceUnits(90), HorizontalAlignment.Right);
+        tree.Columns.Add(Tr("% of parent"), LogicalToDeviceUnits(140));
+        tree.Columns.Add(Tr("Files"), LogicalToDeviceUnits(80), HorizontalAlignment.Right);
+        tree.Columns.Add(Tr("Folders"), LogicalToDeviceUnits(70), HorizontalAlignment.Right);
+        tree.Columns.Add(Tr("Last change"), LogicalToDeviceUnits(120));
         tree.RetrieveVirtualItem += (s, e) => e.Item = new ListViewItem(new[] { e.ItemIndex < visible.Count ? visible[e.ItemIndex].Name : "", "", "", "", "", "" });
         tree.DrawColumnHeader += (s, e) => e.DrawDefault = true;
         tree.DrawItem += (s, e) => { };
@@ -517,7 +518,7 @@ public class TreeSizeForm : Form
         map.NodeActivated += n => SelectNode(n.IsFilesNode ? n.Parent : n);
         map.UpRequested += () => { if (map.Node?.Parent != null) SelectNode(map.Node.Parent); };
 
-        topList = MakeList(("Name", 220, false), ("Size", 90, true), ("Folder", 330, false), ("Modified", 125, false));
+        topList = MakeList((Tr("Name"), 220, false), (Tr("Size"), 90, true), (Tr("Folder"), 330, false), (Tr("Modified"), 125, false));
         topList.RetrieveVirtualItem += (s, e) =>
         {
             if (e.ItemIndex >= topFiles.Count) { e.Item = new ListViewItem(new[] { "", "", "", "" }); return; }
@@ -541,7 +542,7 @@ public class TreeSizeForm : Form
         _ = new HoverPreviewer(topList, i =>
             i < topFiles.Count && ImagePreview.IsImage(topFiles[i].path) ? topFiles[i].path : null);
 
-        extList = MakeList(("Type", 150, false), ("Size", 100, true), ("% of total", 90, true), ("Files", 90, true), ("Average", 100, true));
+        extList = MakeList((Tr("Type"), 150, false), (Tr("Size"), 100, true), (Tr("% of total"), 90, true), (Tr("Files"), 90, true), (Tr("Average"), 100, true));
         extList.RetrieveVirtualItem += (s, e) =>
         {
             if (e.ItemIndex >= exts.Count || root == null) { e.Item = new ListViewItem(new[] { "", "", "", "", "" }); return; }
@@ -573,11 +574,11 @@ public class TreeSizeForm : Form
             };
             return b;
         }
-        var vMap = ViewBtn("Treemap", Glyph.CompareDirs, map);
+        var vMap = ViewBtn(Tr("Treemap"), Glyph.CompareDirs, map);
         vMap.Checked = true;
         viewBar.Items.AddRange(new ToolStripItem[]
         {
-            vMap, ViewBtn($"Largest files (top {ScanContext.TopN})", Glyph.NewFile, topList), ViewBtn("File types", Glyph.Filter, extList)
+            vMap, ViewBtn(Fmt("Largest files (top {0})", ScanContext.TopN), Glyph.NewFile, topList), ViewBtn(Tr("File types"), Glyph.Filter, extList)
         });
 
         var split = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 6, Orientation = Orientation.Vertical };
@@ -680,10 +681,10 @@ public class TreeSizeForm : Form
     async void StartScan(string path)
     {
         path = Util.NormalizePath(path);
-        if (path == null || !Directory.Exists(path)) { lblStatus.Text = "Folder not found."; return; }
+        if (path == null || !Directory.Exists(path)) { lblStatus.Text = Tr("Folder not found."); return; }
         if (cts != null) { cts.Cancel(); return; }
         tPath.Text = path;
-        Text = $"Disk Usage – {path}";
+        Text = Fmt("Disk Usage – {0}", path);
         cts = new CancellationTokenSource();
         var ct = cts.Token;
         scanner = new SizeScanner();
@@ -719,7 +720,7 @@ public class TreeSizeForm : Form
 
         if (res == null)
         {
-            lblStatus.Text = error != null ? "Error: " + error : "Scan stopped.";
+            lblStatus.Text = error != null ? Tr("Error: ") + error : Tr("Scan stopped.");
             return;
         }
         root = res.Root;
@@ -732,8 +733,9 @@ public class TreeSizeForm : Form
         extList.Invalidate();
         RebuildVisible(root);
         map.Node = root;
-        lblStatus.Text = $"{Util.FormatSize(root.Size)}  in  {root.Files:N0} files,  {root.Folders:N0} folders   –   scanned in {sw.Elapsed.TotalSeconds:0.0} s" +
-                         (sc.Errors > 0 ? $"   –   {sc.Errors:N0} folder(s) not accessible" : "");
+        lblStatus.Text = Fmt("{0}  in  {1} files,  {2} folders   –   scanned in {3} s", Util.FormatSize(root.Size),
+                             root.Files.ToString("N0"), root.Folders.ToString("N0"), sw.Elapsed.TotalSeconds.ToString("0.0")) +
+                         (sc.Errors > 0 ? Fmt("   –   {0} folder(s) not accessible", sc.Errors.ToString("N0")) : "");
         tree.Focus();
     }
 
@@ -741,8 +743,8 @@ public class TreeSizeForm : Form
     {
         var s = scanner;
         if (s == null) return;
-        lblStatus.Text = $"Scanning…  {Interlocked.Read(ref s.Files):N0} files,  {Util.FormatSize(Interlocked.Read(ref s.Bytes))},  " +
-                         $"{Interlocked.Read(ref s.Dirs):N0} folders   {s.Current}";
+        lblStatus.Text = Fmt("Scanning…  {0} files,  {1},  {2} folders   {3}", Interlocked.Read(ref s.Files).ToString("N0"),
+                             Util.FormatSize(Interlocked.Read(ref s.Bytes)), Interlocked.Read(ref s.Dirs).ToString("N0"), s.Current);
     }
 
     async void UpdateDriveLabel(string path)
@@ -753,7 +755,8 @@ public class TreeSizeForm : Form
             try
             {
                 var d = new DriveInfo(root);
-                return $"Drive {root}  {Util.FormatSize(d.TotalSize - d.AvailableFreeSpace)} used,  {Util.FormatSize(d.AvailableFreeSpace)} free of {Util.FormatSize(d.TotalSize)}";
+                return Fmt("Drive {0}  {1} used,  {2} free of {3}", root, Util.FormatSize(d.TotalSize - d.AvailableFreeSpace),
+                           Util.FormatSize(d.AvailableFreeSpace), Util.FormatSize(d.TotalSize));
             }
             catch { return ""; }
         });
@@ -817,7 +820,7 @@ public class TreeSizeForm : Form
             double pct = n.Parent is { Size: > 0 } ? n.Size * 100.0 / n.Parent.Size : 100;
             if (cts == null)
                 lblStatus.Text = $"{(n.IsFilesNode ? Path.Combine(n.FullPath, n.Name) : n.FullPath)}   –   {Util.FormatSize(n.Size)}  ({pct:0.0} % of parent)," +
-                                 $"  {n.Files:N0} files" + (n.IsFilesNode ? "" : $",  {n.Folders:N0} folders") + (n.Error ? "   –   access denied" : "");
+                                 $"  {n.Files:N0} files" + (n.IsFilesNode ? "" : $",  {n.Folders:N0} folders") + (n.Error ? Tr("   –   access denied") : "");
         }));
     }
 
@@ -943,16 +946,16 @@ public class TreeSizeForm : Form
     ContextMenuStrip BuildTreeMenu()
     {
         var m = new ContextMenuStrip();
-        m.Items.Add(Item("Open in panel", "Enter", Glyph.Forward, () => OpenSelected(false)));
-        m.Items.Add(Item("Show in Explorer", "", Glyph.Explorer, () => ShowInExplorer(SelectedPath(false))));
-        m.Items.Add(Item("Copy path", "", Glyph.Copy, () => { var p = SelectedPath(false); if (p != null) Clipboard.SetText(p); }));
+        m.Items.Add(Item(Tr("Open in panel"), "Enter", Glyph.Forward, () => OpenSelected(false)));
+        m.Items.Add(Item(Tr("Show in Explorer"), "", Glyph.Explorer, () => ShowInExplorer(SelectedPath(false))));
+        m.Items.Add(Item(Tr("Copy path"), "", Glyph.Copy, () => { var p = SelectedPath(false); if (p != null) Clipboard.SetText(p); }));
         m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(Item("Analyze this folder", "", Glyph.Play, () =>
+        m.Items.Add(Item(Tr("Analyze this folder"), "", Glyph.Play, () =>
         {
             var n = Selected;
             if (n != null) StartScan(n.FullPath);
         }));
-        m.Items.Add(Item("Expand all below", "", Glyph.ChevronDown, () =>
+        m.Items.Add(Item(Tr("Expand all below"), "", Glyph.ChevronDown, () =>
         {
             var n = Selected;
             if (n == null) return;
@@ -961,19 +964,19 @@ public class TreeSizeForm : Form
             RebuildVisible(n);
         }));
         m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(Item("Delete to Recycle Bin…", "Del", Glyph.Delete, () => DeleteSelected(false), IconTint.Red));
+        m.Items.Add(Item(Tr("Delete to Recycle Bin…"), "Del", Glyph.Delete, () => DeleteSelected(false), IconTint.Red));
         return m;
     }
 
     ContextMenuStrip BuildFileMenu()
     {
         var m = new ContextMenuStrip();
-        m.Items.Add(Item("Open in panel", "Enter", Glyph.Forward, () => OpenSelected(true)));
-        m.Items.Add(Item("Open file", "", Glyph.OpenWith, () => { var p = SelectedPath(true); if (p != null) Util.ShellOpen(p, Path.GetDirectoryName(p), this); }));
-        m.Items.Add(Item("Show in Explorer", "", Glyph.Explorer, () => ShowInExplorer(SelectedPath(true))));
-        m.Items.Add(Item("Copy path", "", Glyph.Copy, () => { var p = SelectedPath(true); if (p != null) Clipboard.SetText(p); }));
+        m.Items.Add(Item(Tr("Open in panel"), "Enter", Glyph.Forward, () => OpenSelected(true)));
+        m.Items.Add(Item(Tr("Open file"), "", Glyph.OpenWith, () => { var p = SelectedPath(true); if (p != null) Util.ShellOpen(p, Path.GetDirectoryName(p), this); }));
+        m.Items.Add(Item(Tr("Show in Explorer"), "", Glyph.Explorer, () => ShowInExplorer(SelectedPath(true))));
+        m.Items.Add(Item(Tr("Copy path"), "", Glyph.Copy, () => { var p = SelectedPath(true); if (p != null) Clipboard.SetText(p); }));
         m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(Item("Delete to Recycle Bin…", "Del", Glyph.Delete, () => DeleteSelected(true), IconTint.Red));
+        m.Items.Add(Item(Tr("Delete to Recycle Bin…"), "Del", Glyph.Delete, () => DeleteSelected(true), IconTint.Red));
         return m;
     }
 
@@ -1063,9 +1066,9 @@ public class TreeSizeForm : Form
 
         bool recycle = Util.SupportsRecycleBin(path);
         string msg = recycle
-            ? $"Move to the Recycle Bin?\n\n{path}\n({Util.FormatSize(size)})"
-            : $"This location has no Recycle Bin.\n\nPERMANENTLY delete?\n\n{path}\n({Util.FormatSize(size)})";
-        if (MessageBox.Show(this, msg, "Delete", MessageBoxButtons.YesNo,
+            ? Fmt("Move to the Recycle Bin?\n\n{0}\n({1})", path, Util.FormatSize(size))
+            : Tr("This location has no Recycle Bin.\n\n") + Fmt("PERMANENTLY delete?\n\n{0}\n({1})", path, Util.FormatSize(size));
+        if (MessageBox.Show(this, msg, Tr("Delete"), MessageBoxButtons.YesNo,
                 recycle ? MessageBoxIcon.Question : MessageBoxIcon.Warning,
                 recycle ? MessageBoxDefaultButton.Button1 : MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         try
@@ -1076,7 +1079,7 @@ public class TreeSizeForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Delete", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, ex.Message, Tr("Delete"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         if (File.Exists(path) || Directory.Exists(path)) return; // cancelled or failed
 
@@ -1094,7 +1097,7 @@ public class TreeSizeForm : Form
                 {
                     fn.Size -= size;
                     fn.Files--;
-                    fn.Name = fn.Files == 1 ? "[1 file]" : $"[{fn.Files:N0} files]";
+                    fn.Name = fn.Files == 1 ? Tr("[1 file]") : $"[{fn.Files:N0} files]";
                     if (fn.Files <= 0) dirNode.Children.Remove(fn);
                 }
                 for (var p = dirNode; p != null; p = p.Parent) { p.Size -= size; p.Files--; }
@@ -1120,12 +1123,12 @@ public class TreeSizeForm : Form
         }
         map.Refresh2();
         extList.Invalidate();
-        lblStatus.Text = $"Deleted {path}  –  {Util.FormatSize(size)} freed.";
+        lblStatus.Text = Fmt("Deleted {0}  –  {1} freed.", path, Util.FormatSize(size));
     }
 
     void AdjustExt(string ext, long size, int count)
     {
-        ext = ext.Length == 0 ? "(no extension)" : ext.ToLowerInvariant();
+        ext = ext.Length == 0 ? Tr("(no extension)") : ext.ToLowerInvariant();
         int i = exts.FindIndex(x => x.ext == ext);
         if (i < 0) return;
         var e = exts[i];

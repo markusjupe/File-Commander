@@ -98,10 +98,10 @@ public static class ImagePreview
         }
         catch { }
         string hint = ext.ToLowerInvariant() is ".heic" or ".heif" or ".hif"
-            ? "No preview available.\nInstall \"HEIF Image Extensions\" from the Microsoft Store."
+            ? Tr("No preview available.\nInstall \"HEIF Image Extensions\" from the Microsoft Store.")
             : ext.ToLowerInvariant() is ".webp" or ".avif"
-                ? "No preview available.\nInstall the \"WebP / AV1 Image Extension\" from the Microsoft Store."
-                : "No preview available.";
+                ? Tr("No preview available.\nInstall the \"WebP / AV1 Image Extension\" from the Microsoft Store.")
+                : Tr("No preview available.");
         return new Entry { Error = hint };
     }
 

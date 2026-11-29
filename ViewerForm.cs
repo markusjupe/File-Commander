@@ -53,27 +53,27 @@ public class ViewerForm : Form
         pic = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Visible = false, BackColor = Color.FromArgb(45, 45, 48) };
 
         var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
-        bText = new ToolStripButton("Text [1]");
-        bHex = new ToolStripButton("Hex [3]");
-        bImage = new ToolStripButton("Image [4]");
-        bWrap = new ToolStripButton("Wrap [W]");
+        bText = new ToolStripButton(Tr("Text [1]"));
+        bHex = new ToolStripButton(Tr("Hex [3]"));
+        bImage = new ToolStripButton(Tr("Image [4]"));
+        bWrap = new ToolStripButton(Tr("Wrap [W]"));
         bText.Click += (s, e) => SetMode(Mode.Text);
         bHex.Click += (s, e) => SetMode(Mode.Hex);
         bImage.Click += (s, e) => SetMode(Mode.Image);
         bWrap.Click += (s, e) => ToggleWrap();
-        cEnc = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 140, ToolTipText = "Text encoding" };
-        cEnc.Items.AddRange(new object[] { "Auto", "UTF-8", "Windows-1252 (ANSI)", "OEM 850 (DOS)", "UTF-16 LE" });
+        cEnc = new ToolStripComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 140, ToolTipText = Tr("Text encoding") };
+        cEnc.Items.AddRange(new object[] { Tr("Auto"), "UTF-8", "Windows-1252 (ANSI)", "OEM 850 (DOS)", "UTF-16 LE" });
         cEnc.SelectedIndex = 0;
         cEnc.SelectedIndexChanged += (s, e) => { if (mode == Mode.Text) Render(); };
-        tFind = new ToolStripTextBox { AutoSize = false, Width = 140, ToolTipText = "Find text (Ctrl+F, Enter / F3 = next)", BorderStyle = BorderStyle.FixedSingle };
+        tFind = new ToolStripTextBox { AutoSize = false, Width = 140, ToolTipText = Tr("Find text (Ctrl+F, Enter / F3 = next)"), BorderStyle = BorderStyle.FixedSingle };
         tFind.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; FindNext(); } };
-        var bFind = new ToolStripButton("Find next") { Tag = new IconSpec(Glyph.Find), DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = "Find next (F3)" };
+        var bFind = new ToolStripButton(Tr("Find next")) { Tag = new IconSpec(Glyph.Find), DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = Tr("Find next (F3)") };
         bFind.Click += (s, e) => FindNext();
-        var bPrev = new ToolStripButton("Previous") { Tag = new IconSpec(Glyph.Back), ToolTipText = "Previous image (←)   ·   previous file (P)" };
-        var bNext = new ToolStripButton("Next") { Tag = new IconSpec(Glyph.Forward), ToolTipText = "Next image (→)   ·   next file (N)", TextImageRelation = TextImageRelation.TextBeforeImage };
+        var bPrev = new ToolStripButton(Tr("Previous")) { Tag = new IconSpec(Glyph.Back), ToolTipText = Tr("Previous image (←)   ·   previous file (P)") };
+        var bNext = new ToolStripButton(Tr("Next")) { Tag = new IconSpec(Glyph.Forward), ToolTipText = Tr("Next image (→)   ·   next file (N)"), TextImageRelation = TextImageRelation.TextBeforeImage };
         bPrev.Click += (s, e) => { if (mode == Mode.Image) StepImage(-1); else Step(-1); };
         bNext.Click += (s, e) => { if (mode == Mode.Image) StepImage(1); else Step(1); };
-        var bDelete = new ToolStripButton("Delete") { Tag = new IconSpec(Glyph.Delete, IconTint.Red), ToolTipText = "Delete this file to the Recycle Bin (Del)   ·   Shift+Del = permanently" };
+        var bDelete = new ToolStripButton(Tr("Delete")) { Tag = new IconSpec(Glyph.Delete, IconTint.Red), ToolTipText = Tr("Delete this file to the Recycle Bin (Del)   ·   Shift+Del = permanently") };
         bDelete.Click += (s, e) => DeleteCurrent((ModifierKeys & Keys.Shift) != 0);
         info = new ToolStripLabel { Alignment = ToolStripItemAlignment.Right, Tag = "dim" };
         bar.Items.AddRange(new ToolStripItem[]
@@ -167,16 +167,16 @@ public class ViewerForm : Form
         bool recycle = !permanent && Util.SupportsRecycleBin(p);
         if (recycle && !deleteWithoutAsking)
         {
-            int r = ChoiceDialog.Show(this, "Delete", $"Move to the Recycle Bin?\n\n{Path.GetFileName(p)}",
-                "Delete", "Delete – don't ask again", "Cancel");
+            int r = ChoiceDialog.Show(this, Tr("Delete"), Fmt("Move to the Recycle Bin?\n\n{0}", Path.GetFileName(p)),
+                Tr("Delete"), Tr("Delete – don't ask again"), Tr("Cancel"));
             if (r == 1) deleteWithoutAsking = true;
             else if (r != 0) return;
         }
         else if (!recycle)
         {
-            int r = ChoiceDialog.Show(this, "Delete permanently",
-                (permanent ? "" : "This location has no Recycle Bin.\n\n") + $"PERMANENTLY delete?\n\n{p}\n\nThis cannot be undone.",
-                "Delete permanently", "Cancel");
+            int r = ChoiceDialog.Show(this, Tr("Delete permanently"),
+                (permanent ? "" : Tr("This location has no Recycle Bin.\n\n")) + Fmt("PERMANENTLY delete?\n\n{0}\n\nThis cannot be undone.", p),
+                Tr("Delete permanently"), Tr("Cancel"));
             if (r != 0) return;
         }
 
@@ -190,7 +190,7 @@ public class ViewerForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Delete", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, ex.Message, Tr("Delete"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         if (File.Exists(p)) { Render(); return; } // failed or cancelled
 
@@ -233,11 +233,11 @@ public class ViewerForm : Form
         path = files[index];
         if (ImagePreview.IsImage(path))
         {
-            Text = $"{Path.GetFileName(path)}  –  Viewer  (image {ImagePosition} of {ImageCount})   ← → browse · Del delete";
+            Text = Fmt("{0}  –  Viewer  (image {1} of {2})   ← → browse · Del delete", Path.GetFileName(path), ImagePosition, ImageCount);
             SetMode(Mode.Image);
             return;
         }
-        Text = $"{Path.GetFileName(path)}  –  Viewer  ({index + 1}/{files.Count})";
+        Text = Fmt("{0}  –  Viewer  ({1}/{2})", Path.GetFileName(path), index + 1, files.Count);
         if (ImageExt.Contains(Path.GetExtension(path))) SetMode(Mode.Image);
         else SetMode(Util.IsBinary(path) ? Mode.Hex : Mode.Text);
     }
@@ -276,8 +276,8 @@ public class ViewerForm : Form
                     {
                         // HEIC / WebP / AVIF etc.: use the Windows thumbnail handler (we are on an STA UI thread)
                         pic.Image = ImagePreview.ShellThumbnail(path, 2560)
-                                    ?? throw new InvalidOperationException("No decoder for this image format.");
-                        extra = "(preview via Windows codec)   ";
+                                    ?? throw new InvalidOperationException(Tr("No decoder for this image format."));
+                        extra = Tr("(preview via Windows codec)   ");
                     }
                     break;
                 case Mode.Hex:
@@ -294,7 +294,7 @@ public class ViewerForm : Form
         catch (Exception ex)
         {
             if (mode == Mode.Image) { SetMode(Mode.Hex); return; }
-            content = "Error: " + ex.Message;
+            content = Tr("Error: ") + ex.Message;
             text.Text = content;
         }
         text.Select(0, 0);

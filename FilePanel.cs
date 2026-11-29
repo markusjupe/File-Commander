@@ -34,7 +34,9 @@ public class FilePanel : UserControl, IThemable
     readonly Panel filterPanel;
     readonly TextBox filterBox;
     readonly Label statusLabel;
-    readonly Font boldFont;
+    Font boldCache;
+    // bold variant of the current UI font, rebuilt when the font size changes
+    Font boldFont { get { if (boldCache == null || boldCache.Size != Font.Size || !ReferenceEquals(boldCache.FontFamily, Font.FontFamily)) boldCache = new Font(Font, FontStyle.Bold); return boldCache; } }
     readonly ToolTip tips = new();
     readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 400 };
     readonly Dictionary<string, string> lastPathPerDrive = new(StringComparer.OrdinalIgnoreCase);
@@ -53,7 +55,7 @@ public class FilePanel : UserControl, IThemable
 
     public FilePanel()
     {
-        boldFont = new Font(Font, FontStyle.Bold);
+
 
         // ---------- file list ----------
         LV = new ListView
@@ -72,7 +74,7 @@ public class FilePanel : UserControl, IThemable
         typeof(Control).GetProperty("DoubleBuffered", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(LV, true);
         int[] widths = { 260, 55, 95, 125, 48 };
         for (int i = 0; i < ColumnNames.Length; i++)
-            LV.Columns.Add(ColumnNames[i], LogicalToDeviceUnits(widths[i]), i == 2 ? HorizontalAlignment.Right : HorizontalAlignment.Left);
+            LV.Columns.Add(Tr(ColumnNames[i]), LogicalToDeviceUnits(widths[i]), i == 2 ? HorizontalAlignment.Right : HorizontalAlignment.Left);
         UpdateHeaders();
 
         LV.RetrieveVirtualItem += LV_RetrieveVirtualItem;
@@ -100,10 +102,10 @@ public class FilePanel : UserControl, IThemable
 
         // ---------- quick filter ----------
         filterBox = new TextBox { Dock = DockStyle.Fill };
-        var filterLabel = new Label { Text = "Filter:", AutoSize = true, Dock = DockStyle.Left, Padding = new Padding(4, 4, 2, 0) };
+        var filterLabel = new Label { Text = Tr("Filter:"), AutoSize = true, Dock = DockStyle.Left, Padding = new Padding(4, 4, 2, 0) };
         var filterClose = new IconButton { Icon = new IconSpec(Glyph.Close), Borderless = true, Dock = DockStyle.Right, Width = 26, TabStop = false };
         filterClose.Click += (s, e) => HideFilter();
-        filterPanel = new Panel { Dock = DockStyle.Top, Height = 25, Visible = false, Padding = new Padding(0, 1, 0, 1) };
+        filterPanel = new Panel { Dock = DockStyle.Top, Height = ThemeManager.Scale(25), Visible = false, Padding = new Padding(0, 1, 0, 1) };
         filterPanel.Controls.Add(filterBox);
         filterPanel.Controls.Add(filterClose);
         filterPanel.Controls.Add(filterLabel);
@@ -139,12 +141,12 @@ public class FilePanel : UserControl, IThemable
         };
         for (int i = 0; i < 6; i++)
             pathRow.ColumnStyles.Add(i == 4 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
-        pathRow.Controls.Add(NavButton(Glyph.Back, "Back (Alt+Left)", GoBack), 0, 0);
-        pathRow.Controls.Add(NavButton(Glyph.Forward, "Forward (Alt+Right)", GoForward), 1, 0);
-        pathRow.Controls.Add(NavButton(Glyph.Up, "Parent folder (Backspace)", GoUp), 2, 0);
-        pathRow.Controls.Add(NavButton(Glyph.Drive, "Root folder", GoRoot), 3, 0);
+        pathRow.Controls.Add(NavButton(Glyph.Back, Tr("Back (Alt+Left)"), GoBack), 0, 0);
+        pathRow.Controls.Add(NavButton(Glyph.Forward, Tr("Forward (Alt+Right)"), GoForward), 1, 0);
+        pathRow.Controls.Add(NavButton(Glyph.Up, Tr("Parent folder (Backspace)"), GoUp), 2, 0);
+        pathRow.Controls.Add(NavButton(Glyph.Drive, Tr("Root folder"), GoRoot), 3, 0);
         pathRow.Controls.Add(pathBox, 4, 0);
-        pathRow.Controls.Add(NavButton(Glyph.Star, "Favorites / recent folders (Ctrl+D)", () => FavoritesRequested?.Invoke(this, EventArgs.Empty), IconTint.Amber), 5, 0);
+        pathRow.Controls.Add(NavButton(Glyph.Star, Tr("Favorites / recent folders (Ctrl+D)"), () => FavoritesRequested?.Invoke(this, EventArgs.Empty), IconTint.Amber), 5, 0);
 
         // ---------- tabs ----------
         tabBar = new ToolStrip
@@ -170,7 +172,7 @@ public class FilePanel : UserControl, IThemable
         statusLabel = new Label
         {
             Dock = DockStyle.Bottom,
-            Height = 20,
+            Height = ThemeManager.Scale(20),
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(4, 0, 0, 0),
             AutoEllipsis = true
@@ -311,7 +313,7 @@ public class FilePanel : UserControl, IThemable
         var add = new ToolStripButton
         {
             DisplayStyle = ToolStripItemDisplayStyle.Image,
-            ToolTipText = "New tab (Ctrl+T)",
+            ToolTipText = Tr("New tab (Ctrl+T)"),
             Tag = new IconSpec(Glyph.Add)
         };
         add.Click += (s, e) => { PanelActivated?.Invoke(this, EventArgs.Empty); BeginInvoke(new Action(NewTab)); };
@@ -404,7 +406,7 @@ public class FilePanel : UserControl, IThemable
             {
                 var d = new DriveInfo(root);
                 string label = string.IsNullOrEmpty(d.VolumeLabel) ? "" : $"[{d.VolumeLabel}]  ";
-                return $"{label}{Util.FormatSize(d.AvailableFreeSpace)} free of {Util.FormatSize(d.TotalSize)}";
+                return label + Fmt("{0} free of {1}", Util.FormatSize(d.AvailableFreeSpace), Util.FormatSize(d.TotalSize));
             }
             catch { return root; }
         });
@@ -447,7 +449,7 @@ public class FilePanel : UserControl, IThemable
                     Navigate(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), addHistory, null, false);
                 return;
             }
-            MessageBox.Show(FindForm(), $"Cannot open folder:\n{path}\n\n{error}", "File Commander",
+            MessageBox.Show(FindForm(), Fmt("Cannot open folder:\n{0}\n\n{1}", path, error), "File Commander",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             pathBox.Text = CurrentPath;
             return;
@@ -524,7 +526,7 @@ public class FilePanel : UserControl, IThemable
     static List<FileItem> ReadDir(string path)
     {
         var di = new DirectoryInfo(path);
-        if (!di.Exists) throw new DirectoryNotFoundException("Folder not found.");
+        if (!di.Exists) throw new DirectoryNotFoundException(Tr("Folder not found."));
         var list = new List<FileItem>();
         if (di.Parent != null)
             list.Add(new FileItem { Name = "..", IsParent = true, IsDir = true, FullPath = di.Parent.FullName });
@@ -658,7 +660,7 @@ public class FilePanel : UserControl, IThemable
     void UpdateHeaders()
     {
         for (int i = 0; i < LV.Columns.Count; i++)
-            LV.Columns[i].Text = ColumnNames[i] + ((int)sortField == i ? (sortDesc ? " ▼" : " ▲") : "");
+            LV.Columns[i].Text = Tr(ColumnNames[i]) + ((int)sortField == i ? (sortDesc ? " ▼" : " ▲") : "");
     }
 
     int SortCompare(FileItem a, FileItem b)
@@ -742,8 +744,9 @@ public class FilePanel : UserControl, IThemable
             if (it.IsDir) { sDirs++; if (it.Size > 0) sel += it.Size; }
             else { sFiles++; sel += it.Size; }
         }
-        statusLabel.Text = $"{Util.FormatSize(sel)} / {Util.FormatSize(total)} in {sFiles:N0} / {files:N0} files, " +
-                           $"{sDirs:N0} / {dirs:N0} folders" + (filterBox.Text.Length > 0 ? "   [filtered]" : "");
+        statusLabel.Text = Fmt("{0} / {1} in {2} / {3} files, {4} / {5} folders",
+                               Util.FormatSize(sel), Util.FormatSize(total), sFiles.ToString("N0"), files.ToString("N0"),
+                               sDirs.ToString("N0"), dirs.ToString("N0")) + (filterBox.Text.Length > 0 ? Tr("   [filtered]") : "");
     }
 
     // =====================================================================
@@ -800,8 +803,8 @@ public class FilePanel : UserControl, IThemable
 
     public void SelectGroup(bool select)
     {
-        var m = InputDialog.Show(FindForm(), select ? "Select group" : "Deselect group",
-            "File mask  (e.g.  *.txt;*.log   exclude with  !*.bak):", lastMask);
+        var m = InputDialog.Show(FindForm(), select ? Tr("Select group") : Tr("Deselect group"),
+            Tr("File mask  (e.g.  *.txt;*.log   exclude with  !*.bak):"), lastMask);
         if (m == null) return;
         lastMask = m;
         for (int i = 0; i < items.Count; i++)

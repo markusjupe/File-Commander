@@ -29,7 +29,7 @@ public class SyncForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Synchronize directories";
+        Text = Tr("Synchronize directories");
         ClientSize = new Size(1100, 700);
         StartPosition = FormStartPosition.WindowsDefaultLocation;
         Icon = AppIcon.Create();
@@ -41,17 +41,17 @@ public class SyncForm : Form
         tL = new TextBox { Dock = DockStyle.Fill, Text = left };
         tR = new TextBox { Dock = DockStyle.Fill, Text = right };
         tMask = new TextBox { Dock = DockStyle.Fill, Text = "*" };
-        top.Controls.Add(Lbl("Left:"), 0, 0); top.Controls.Add(tL, 1, 0); top.Controls.Add(Browse(tL), 2, 0);
-        top.Controls.Add(Lbl("Right:"), 0, 1); top.Controls.Add(tR, 1, 1); top.Controls.Add(Browse(tR), 2, 1);
-        top.Controls.Add(Lbl("Files:"), 0, 2); top.Controls.Add(tMask, 1, 2);
+        top.Controls.Add(Lbl(Tr("Left:")), 0, 0); top.Controls.Add(tL, 1, 0); top.Controls.Add(Browse(tL), 2, 0);
+        top.Controls.Add(Lbl(Tr("Right:")), 0, 1); top.Controls.Add(tR, 1, 1); top.Controls.Add(Browse(tR), 2, 1);
+        top.Controls.Add(Lbl(Tr("Files:")), 0, 2); top.Controls.Add(tMask, 1, 2);
 
         var opts = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        cSub = Chk("Subfolders", true);
-        cContent = Chk("Compare content (slower)", false);
-        cIgnoreDate = Chk("Ignore date", false);
-        bCompare = new Button { Text = "Compare", AutoSize = true, MinimumSize = new Size(100, 28) };
-        bSync = new Button { Text = "Synchronize…", AutoSize = true, MinimumSize = new Size(110, 28), Enabled = false };
-        bStop = new Button { Text = "Stop", AutoSize = true, MinimumSize = new Size(70, 28), Enabled = false };
+        cSub = Chk(Tr("Subfolders"), true);
+        cContent = Chk(Tr("Compare content (slower)"), false);
+        cIgnoreDate = Chk(Tr("Ignore date"), false);
+        bCompare = new Button { Text = Tr("Compare"), AutoSize = true, MinimumSize = new Size(100, 28) };
+        bSync = new Button { Text = Tr("Synchronize…"), AutoSize = true, MinimumSize = new Size(110, 28), Enabled = false };
+        bStop = new Button { Text = Tr("Stop"), AutoSize = true, MinimumSize = new Size(70, 28), Enabled = false };
         bCompare.Click += (s, e) => Compare();
         bSync.Click += (s, e) => Synchronize();
         bStop.Click += (s, e) => cts?.Cancel();
@@ -60,18 +60,18 @@ public class SyncForm : Form
         top.SetColumnSpan(opts, 2);
 
         var show = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true, Margin = Padding.Empty };
-        fRight = Chk("→ copy to right", true);
-        fLeft = Chk("← copy to left", true);
-        fEq = Chk("= identical", false);
-        fDiff = Chk("≠ different (no action)", true);
+        fRight = Chk(Tr("→ copy to right"), true);
+        fLeft = Chk(Tr("← copy to left"), true);
+        fEq = Chk(Tr("= identical"), false);
+        fDiff = Chk(Tr("≠ different (no action)"), true);
         foreach (var c in new[] { fRight, fLeft, fEq, fDiff }) c.CheckedChanged += (s, e) => ApplyView();
-        var aR = SmallButton("Set →", () => SetAction(SA.ToRight));
-        var aL = SmallButton("Set ←", () => SetAction(SA.ToLeft));
-        var aS = SmallButton("Skip", () => SetAction(SA.Skip));
-        var aD = SmallButton("Default", () => SetAction(null));
-        show.Controls.Add(new Label { Text = "Show:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        var aR = SmallButton(Tr("Set →"), () => SetAction(SA.ToRight));
+        var aL = SmallButton(Tr("Set ←"), () => SetAction(SA.ToLeft));
+        var aS = SmallButton(Tr("Skip"), () => SetAction(SA.Skip));
+        var aD = SmallButton(Tr("Default"), () => SetAction(null));
+        show.Controls.Add(new Label { Text = Tr("Show:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         show.Controls.AddRange(new Control[] { fRight, fLeft, fEq, fDiff });
-        show.Controls.Add(new Label { Text = "    Selected rows:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
+        show.Controls.Add(new Label { Text = Tr("    Selected rows:"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         show.Controls.AddRange(new Control[] { aR, aL, aS, aD });
         top.Controls.Add(show, 1, 4);
         top.SetColumnSpan(show, 2);
@@ -86,12 +86,12 @@ public class SyncForm : Form
             MultiSelect = true
         };
         typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(lv, true);
-        lv.Columns.Add("File", LogicalToDeviceUnits(420));
-        lv.Columns.Add("Left size", LogicalToDeviceUnits(90), HorizontalAlignment.Right);
-        lv.Columns.Add("Left date", LogicalToDeviceUnits(130));
-        lv.Columns.Add("Action", LogicalToDeviceUnits(60), HorizontalAlignment.Center);
-        lv.Columns.Add("Right size", LogicalToDeviceUnits(90), HorizontalAlignment.Right);
-        lv.Columns.Add("Right date", LogicalToDeviceUnits(130));
+        lv.Columns.Add(Tr("File"), LogicalToDeviceUnits(420));
+        lv.Columns.Add(Tr("Left size"), LogicalToDeviceUnits(90), HorizontalAlignment.Right);
+        lv.Columns.Add(Tr("Left date"), LogicalToDeviceUnits(130));
+        lv.Columns.Add(Tr("Action"), LogicalToDeviceUnits(60), HorizontalAlignment.Center);
+        lv.Columns.Add(Tr("Right size"), LogicalToDeviceUnits(90), HorizontalAlignment.Right);
+        lv.Columns.Add(Tr("Right date"), LogicalToDeviceUnits(130));
         lv.RetrieveVirtualItem += Lv_RetrieveVirtualItem;
         lv.DoubleClick += (s, e) =>
         {
@@ -100,12 +100,12 @@ public class SyncForm : Form
             if (r.L != null && r.R != null) new FileCompareForm(r.L.FullName, r.R.FullName).Show(this);
         };
         var ctx = new ContextMenuStrip();
-        ctx.Items.Add("Copy → right", null, (s, e) => SetAction(SA.ToRight));
-        ctx.Items.Add("Copy ← left", null, (s, e) => SetAction(SA.ToLeft));
-        ctx.Items.Add("Skip", null, (s, e) => SetAction(SA.Skip));
-        ctx.Items.Add("Default action", null, (s, e) => SetAction(null));
+        ctx.Items.Add(Tr("Copy → right"), null, (s, e) => SetAction(SA.ToRight));
+        ctx.Items.Add(Tr("Copy ← left"), null, (s, e) => SetAction(SA.ToLeft));
+        ctx.Items.Add(Tr("Skip"), null, (s, e) => SetAction(SA.Skip));
+        ctx.Items.Add(Tr("Default action"), null, (s, e) => SetAction(null));
         ctx.Items.Add(new ToolStripSeparator());
-        ctx.Items.Add("Compare files…", null, (s, e) =>
+        ctx.Items.Add(Tr("Compare files…"), null, (s, e) =>
         {
             if (lv.SelectedIndices.Count == 0) return;
             var r = view[lv.SelectedIndices[0]];
@@ -124,7 +124,7 @@ public class SyncForm : Form
         ResumeLayout(false);
         PerformLayout();
         ThemeManager.Apply(this);
-        status.Text ="Double-click a row to compare file contents. Right-click to change the action.";
+        status.Text =Tr("Double-click a row to compare file contents. Right-click to change the action.");
     }
 
     static Label Lbl(string t) => new() { Text = t, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 6, 3, 3) };
@@ -216,7 +216,8 @@ public class SyncForm : Form
         long bR = allRows.Where(r => r.Action == SA.ToRight).Sum(r => r.L.Length);
         long bL = allRows.Where(r => r.Action == SA.ToLeft).Sum(r => r.R.Length);
         int eq = allRows.Count(r => r.Action == SA.Equal), diff = allRows.Count(r => r.Action == SA.Differ);
-        status.Text = $"{allRows.Count:N0} files:   → {toR:N0} ({Util.FormatSize(bR)})    ← {toL:N0} ({Util.FormatSize(bL)})    = {eq:N0}    ≠ {diff:N0}";
+        status.Text = Fmt("{0} files:   → {1} ({2})    ← {3} ({4})    = {5}    ≠ {6}", allRows.Count.ToString("N0"),
+            toR.ToString("N0"), Util.FormatSize(bR), toL.ToString("N0"), Util.FormatSize(bL), eq.ToString("N0"), diff.ToString("N0"));
         bSync.Enabled = toR + toL > 0 && cts == null;
     }
 
@@ -237,8 +238,8 @@ public class SyncForm : Form
     async void Compare()
     {
         string l = tL.Text.Trim().Trim('"'), r = tR.Text.Trim().Trim('"');
-        if (!Directory.Exists(l) || !Directory.Exists(r)) { status.Text = "Both folders must exist."; return; }
-        if (Util.SamePath(l, r)) { status.Text = "Left and right are the same folder."; return; }
+        if (!Directory.Exists(l) || !Directory.Exists(r)) { status.Text = Tr("Both folders must exist."); return; }
+        if (Util.SamePath(l, r)) { status.Text = Tr("Left and right are the same folder."); return; }
         rootL = l;
         rootR = r;
         string mask = tMask.Text;
@@ -247,13 +248,13 @@ public class SyncForm : Form
         var ct = cts.Token;
         Busy(true);
         pb.Style = ProgressBarStyle.Marquee;
-        status.Text = "Comparing…";
+        status.Text = Tr("Comparing…");
         try
         {
             allRows = await Task.Run(() => BuildRows(l, r, mask, sub, content, ignoreDate, ct), ct);
         }
-        catch (OperationCanceledException) { status.Text = "Stopped."; }
-        catch (Exception ex) { status.Text = "Error: " + ex.Message; }
+        catch (OperationCanceledException) { status.Text = Tr("Stopped."); }
+        catch (Exception ex) { status.Text = Tr("Error: ") + ex.Message; }
         cts.Dispose();
         cts = null;
         pb.Style = ProgressBarStyle.Continuous;
@@ -321,9 +322,9 @@ public class SyncForm : Form
         int toR = todo.Count(r => r.Action == SA.ToRight), toL = todo.Count - toR;
         long total = todo.Sum(r => r.Action == SA.ToRight ? r.L.Length : r.R.Length);
         if (MessageBox.Show(this,
-                $"Copy {toR:N0} file(s) to the right and {toL:N0} file(s) to the left?\n({Util.FormatSize(total)} in total)\n\n" +
+                Fmt("Copy {0} file(s) to the right and {1} file(s) to the left?\n({2} in total)\n\n", toR.ToString("N0"), toL.ToString("N0"), Util.FormatSize(total)) +
                 "Existing files in the target will be overwritten.",
-                "Synchronize", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                Tr("Synchronize"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
         cts = new CancellationTokenSource();
         var ct = cts.Token;
@@ -335,7 +336,7 @@ public class SyncForm : Form
         var progress = new Progress<(long done, string file)>(p =>
         {
             pb.Value = total > 0 ? (int)Math.Clamp(p.done * 1000 / total, 0, 1000) : 0;
-            status.Text = "Copying " + p.file;
+            status.Text = Tr("Copying ") + p.file;
         });
         IProgress<(long, string)> rep = progress;
         try
@@ -370,8 +371,8 @@ public class SyncForm : Form
         Busy(false);
         onChanged?.Invoke();
         if (errors > 0)
-            MessageBox.Show(this, $"{errors} file(s) could not be copied:\n\n" + string.Join("\n", errorList),
-                "Synchronize", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, Fmt("{0} file(s) could not be copied:\n\n", errors) + string.Join("\n", errorList),
+                Tr("Synchronize"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         Compare();
     }
 }
