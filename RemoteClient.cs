@@ -52,7 +52,7 @@ public static class RemoteClient
     public const string AskpassVariable = "FC_ASKPASS_SECRET";
 
     static readonly Regex ListLine = new(
-        @"^([-dlcbps][-rwxsStT]{9})\s+\d+\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2}))\s+(.+)$",
+        @"^([-dlcbps][-rwxsStT]{9})\s+(?:\d+|\?)\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2}))\s+(.+)$",
         RegexOptions.Compiled);
 
     /// <summary>Parses the output of "ls -la" from sftp. Folders first, then by name.</summary>
@@ -64,6 +64,9 @@ public static class RemoteClient
             var m = ListLine.Match(raw.TrimEnd('\r'));
             if (!m.Success) continue;
             string name = m.Groups[4].Value;
+            if (name.Contains(" -> ", StringComparison.Ordinal)) name = name[..name.IndexOf(" -> ", StringComparison.Ordinal)];
+            int slash = name.LastIndexOf('/');   // sftp prints the path argument before the name: "./.profile"
+            if (slash >= 0) name = name[(slash + 1)..];
             if (name == "." || name == "..") continue;
             char type = m.Groups[1].Value[0];
             bool link = type == 'l';
@@ -179,7 +182,8 @@ public static class RemoteClient
         if (p.PasswordLogin)
         {
             // password is handed over through SSH_ASKPASS (see RunAsync); keys are still tried first
-            a.AddRange(new[] { "-o", "PreferredAuthentications=publickey,keyboard-interactive,password", "-o", "NumberOfPasswordPrompts=1" });
+            // sftp -b implies BatchMode=yes for ssh; an explicit BatchMode=no is needed for the password prompt
+            a.AddRange(new[] { "-o", "BatchMode=no", "-o", "PreferredAuthentications=publickey,keyboard-interactive,password", "-o", "NumberOfPasswordPrompts=1" });
         }
         else
         {
@@ -199,13 +203,23 @@ public static class RemoteClient
 
     static async Task<string> SftpAsync(RemoteProfile p, string batch, CancellationToken ct)
     {
-        var args = BaseArgs(p);
-        args.Add("-b");
-        args.Add("-");
-        args.Add(Target(p));
-        var r = await RunAsync("sftp", args, batch, ct, p);
-        if (r.Code != 0) throw new RemoteException(Explain(r.Err, r.Out));
-        return r.Out;
+        // The batch goes into a temporary file, not stdin: ssh would read stdin as the password.
+        string batchFile = Path.Combine(Path.GetTempPath(), "fc-sftp-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            File.WriteAllText(batchFile, batch, new UTF8Encoding(false));
+            var args = BaseArgs(p);
+            args.Add("-b");
+            args.Add(batchFile);
+            args.Add(Target(p));
+            var r = await RunAsync("sftp", args, null, ct, p);
+            if (r.Code != 0) throw new RemoteException(Explain(r.Err, r.Out));
+            return r.Out;
+        }
+        finally
+        {
+            try { File.Delete(batchFile); } catch { }
+        }
     }
 
     static async Task ScpAsync(RemoteProfile p, IList<string> extra, CancellationToken ct)

@@ -665,6 +665,7 @@ public class FilePanel : UserControl, IThemable
 
     public void GoUp()
     {
+        if (Remote != null) { Navigate(RemoteClient.RemoteParent(CurrentPath)); return; }
         var parent = Directory.GetParent(CurrentPath.TrimEnd('\\'));
         if (CurrentPath.Length <= 3 || parent == null) return;
         Navigate(parent.FullName);
@@ -672,6 +673,7 @@ public class FilePanel : UserControl, IThemable
 
     public void GoRoot()
     {
+        if (Remote != null) { Navigate("/"); return; }
         var root = Path.GetPathRoot(CurrentPath);
         if (!string.IsNullOrEmpty(root)) Navigate(root);
     }
@@ -912,6 +914,7 @@ public class FilePanel : UserControl, IThemable
 
     public async void CalcSize(FileItem it)
     {
+        if (Remote != null) return;   // folder sizes are only calculated for local folders
         if (!it.IsDir || it.IsParent || it.Size == -2) return;
         it.Size = -2;
         LV.Invalidate();
@@ -923,6 +926,7 @@ public class FilePanel : UserControl, IThemable
 
     public async void CalcAllSizes()
     {
+        if (Remote != null) return;
         var dirs = items.Where(x => x.IsDir && !x.IsParent).ToList();
         foreach (var d in dirs) d.Size = -2;
         LV.Invalidate();

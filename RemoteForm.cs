@@ -32,7 +32,7 @@ public class RemoteForm : Form
         MaximizeBox = MinimizeBox = false;
         ShowInTaskbar = false;
         ShowIcon = false;
-        ClientSize = new Size(640, 400);
+        ClientSize = new Size(760, 400);
 
         var prof = settings.Remote ?? new RemoteProfile();
 
