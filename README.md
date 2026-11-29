@@ -31,7 +31,7 @@ To get a single self-contained exe:
 
 **Look & feel:** Fluent icons (Segoe Fluent Icons / MDL2 Assets) on the toolbar, F-key bar and menus.
 **Dark / light mode** follows Windows on first start. Switch it with the toolbar button, *View → Dark mode* or **Ctrl+Shift+D**.
-**About** (toolbar, top right) shows the version and author. Both come from `FileCommander.csproj` (`<Version>`, `<Company>`).
+**About** (*Help → About File Commander*) shows the version, which comes from `<Version>` in `FileCommander.csproj`.
 
 Press **F1** in the app for the full list of keyboard shortcuts.
 

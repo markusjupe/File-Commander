@@ -412,6 +412,7 @@ public sealed class TreemapView : Control
 public class TreeSizeForm : Form
 {
     readonly Action<string, string> goTo;
+    readonly RemoteProfile remote;      // set when the folder is on a remote server (du over ssh)
     readonly ToolStripTextBox tPath;
     readonly ToolStripButton bScan, bStop;
     readonly ToolStripDropDownButton bDrives;
@@ -435,9 +436,10 @@ public class TreeSizeForm : Form
     Stopwatch sw;
     bool selPending;
 
-    public TreeSizeForm(string startPath, Action<string, string> goTo)
+    public TreeSizeForm(string startPath, Action<string, string> goTo, RemoteProfile remote = null)
     {
         this.goTo = goTo;
+        this.remote = remote;
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -459,7 +461,7 @@ public class TreeSizeForm : Form
             using var d = new FolderBrowserDialog { SelectedPath = tPath.Text };
             if (d.ShowDialog(this) == DialogResult.OK) { tPath.Text = d.SelectedPath; StartScan(d.SelectedPath); }
         });
-        bDrives = new ToolStripDropDownButton(Tr("Drives")) { Tag = new IconSpec(Glyph.Drive), ToolTipText = Tr("Analyze a whole drive") };
+        bDrives = new ToolStripDropDownButton(Tr("Drives")) { Tag = new IconSpec(Glyph.Drive), ToolTipText = Tr("Analyze a whole drive"), Enabled = remote == null };
         foreach (var drv in DriveInfo.GetDrives())
         {
             var root = drv.Name;
@@ -680,8 +682,8 @@ public class TreeSizeForm : Form
     // =====================================================================
     async void StartScan(string path)
     {
-        path = Util.NormalizePath(path);
-        if (path == null || !Directory.Exists(path)) { lblStatus.Text = Tr("Folder not found."); return; }
+        path = remote != null ? path : Util.NormalizePath(path);
+        if (path == null || (remote == null && !Directory.Exists(path))) { lblStatus.Text = Tr("Folder not found."); return; }
         if (cts != null) { cts.Cancel(); return; }
         tPath.Text = path;
         Text = Fmt("Disk Usage – {0}", path);
@@ -706,7 +708,7 @@ public class TreeSizeForm : Form
         SizeScanner.Result res = null;
         string error = null;
         var sc = scanner;
-        try { res = await Task.Run(() => sc.Scan(path, ct), ct); }
+        try { res = remote != null ? await RemoteSizeScanner.ScanAsync(remote, path, ct) : await Task.Run(() => sc.Scan(path, ct), ct); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { error = ex.Message; }
 
@@ -749,6 +751,11 @@ public class TreeSizeForm : Form
 
     async void UpdateDriveLabel(string path)
     {
+        if (remote != null)
+        {
+            lblDrive.Text = Fmt("Remote: {0}", (string.IsNullOrWhiteSpace(remote.User) ? "" : remote.User + "@") + remote.Host);
+            return;
+        }
         string root = Path.GetPathRoot(path) ?? "";
         string txt = await Task.Run(() =>
         {
@@ -1021,7 +1028,7 @@ public class TreeSizeForm : Form
 
     void ShowInExplorer(string p)
     {
-        if (p == null) return;
+        if (p == null || remote != null) return;   // remote items are not local files
         try
         {
             if (File.Exists(p) || Directory.Exists(p)) Process.Start("explorer.exe", $"/select,\"{p}\"");
@@ -1046,6 +1053,7 @@ public class TreeSizeForm : Form
     void DeleteSelected(bool fromFiles)
     {
         if (cts != null) return;
+        if (remote != null) { lblStatus.Text = Tr("Not available for remote folders."); return; }
         string path;
         SizeNode node = null;
         long size;

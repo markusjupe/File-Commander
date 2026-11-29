@@ -23,6 +23,7 @@ public sealed class RemoteProfile
     [JsonIgnore]
     public string Password { get; set; }
 
+    [JsonIgnore]
     public bool IsScp => string.Equals(Protocol, "SCP", StringComparison.OrdinalIgnoreCase);
 }
 
@@ -104,6 +105,19 @@ public static class RemoteClient
         return d;
     }
 
+    /// <summary>Runs one command on the server over ssh (used for read-only commands such as du).</summary>
+    public static async Task<(int Code, string Out, string Err)> ExecAsync(RemoteProfile p, string command, CancellationToken ct)
+    {
+        var args = BaseArgs(p);
+        int port = args.IndexOf("-P");
+        if (port >= 0) args[port] = "-p";   // ssh uses -p for the port, sftp and scp use -P
+        args.Add(Target(p));
+        args.Add(command);
+        return await RunAsync("ssh", args, null, ct, p);
+    }
+
+    public static string LastLineOf(string err, string fallback) => LastLine(err, fallback);
+
     public static async Task<List<RemoteEntry>> ListAsync(RemoteProfile p, string path, CancellationToken ct)
     {
         string output = await SftpAsync(p, $"ls -la {Q(path)}\n", ct);
@@ -114,31 +128,47 @@ public static class RemoteClient
     public static async Task DownloadAsync(RemoteProfile p, IList<(string Remote, bool IsDir, string Name)> items,
         string localDir, CancellationToken ct)
     {
-        if (p.IsScp)
-        {
-            foreach (var it in items)
-                await ScpAsync(p, new[] { "-r", Target(p) + ":" + ScpRemote(it.Remote), localDir }, ct);
-            return;
-        }
-        var sb = new StringBuilder();
+        var viaSftp = new List<(string Remote, bool IsDir, string Name)>();
         foreach (var it in items)
+        {
+            if (UseScp(p, it.Remote)) await ScpAsync(p, new[] { "-r", Target(p) + ":" + ScpRemote(it.Remote), localDir }, ct);
+            else viaSftp.Add(it);
+        }
+        if (viaSftp.Count == 0) return;
+        var sb = new StringBuilder();
+        // a folder goes into its parent with a trailing slash: sftp would otherwise nest it again when the folder exists
+        foreach (var it in viaSftp)
             sb.Append(it.IsDir ? "get -r " : "get ").Append(Q(it.Remote)).Append(' ')
-              .Append(QLocal(Path.Combine(localDir, it.Name))).Append('\n');
+              .Append(it.IsDir ? QLocal(localDir.EndsWith('\\') || localDir.EndsWith('/') ? localDir : localDir + "\\")
+                               : QLocal(Path.Combine(localDir, it.Name))).Append('\n');
         await SftpAsync(p, sb.ToString(), ct);
     }
 
+    /// <summary>
+    /// SCP mode uses scp, except for remote paths with a space: scp on Windows cannot transfer to or from
+    /// such a path (any quoting fails), so those transfers use sftp, which handles them.
+    /// </summary>
+    static bool UseScp(RemoteProfile p, string remotePath) => p.IsScp && !remotePath.Contains(' ');
+
     public static async Task UploadAsync(RemoteProfile p, IList<string> localPaths, string remoteDir, CancellationToken ct)
     {
-        if (p.IsScp)
-        {
-            foreach (var lp in localPaths)
-                await ScpAsync(p, new[] { "-r", lp, Target(p) + ":" + ScpRemote(RemoteJoin(remoteDir, Path.GetFileName(lp))) }, ct);
-            return;
-        }
-        var sb = new StringBuilder();
+        var viaSftp = new List<string>();
         foreach (var lp in localPaths)
-            sb.Append(Directory.Exists(lp) ? "put -r " : "put ").Append(QLocal(lp)).Append(' ')
-              .Append(Q(RemoteJoin(remoteDir, Path.GetFileName(lp)))).Append('\n');
+        {
+            string remote = RemoteJoin(remoteDir, Path.GetFileName(lp));
+            if (UseScp(p, remote)) await ScpAsync(p, new[] { "-r", lp, Target(p) + ":" + ScpRemote(remote) }, ct);
+            else viaSftp.Add(lp);
+        }
+        if (viaSftp.Count == 0) return;
+        var sb = new StringBuilder();
+        foreach (var lp in viaSftp)
+        {
+            // a folder goes into the remote parent (trailing slash): put would otherwise nest it when the folder exists
+            if (Directory.Exists(lp))
+                sb.Append("put -r ").Append(QLocal(lp)).Append(' ').Append(Q(remoteDir.EndsWith('/') ? remoteDir : remoteDir + "/")).Append('\n');
+            else
+                sb.Append("put ").Append(QLocal(lp)).Append(' ').Append(Q(RemoteJoin(remoteDir, Path.GetFileName(lp)))).Append('\n');
+        }
         await SftpAsync(p, sb.ToString(), ct);
     }
 

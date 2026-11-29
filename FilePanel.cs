@@ -1010,10 +1010,25 @@ public class FilePanel : UserControl, IThemable
     // =====================================================================
     //  Drag & drop
     // =====================================================================
+    /// <summary>Items dragged from a remote panel, valid only while that drag runs.</summary>
+    static (RemoteProfile Profile, List<(string Remote, bool IsDir, string Name)> Items)? remoteDrag;
+    const string RemoteDragFormat = "FileCommander.RemoteItems";
+
+    /// <summary>Remote items were dropped on this local panel: download them into the panel's folder.</summary>
+    public event Action<RemoteProfile, List<(string Remote, bool IsDir, string Name)>, string> RemoteDownloadRequested;
+
     void LV_ItemDrag(object sender, ItemDragEventArgs e)
     {
         var sel = GetSelected();
         if (sel.Count == 0) return;
+        if (Remote != null)
+        {
+            // remote items: dropping on a local panel downloads them (see LV_DragDrop)
+            remoteDrag = (Remote, sel.Select(x => (x.FullPath, x.IsDir, x.Name)).ToList());
+            try { LV.DoDragDrop(new DataObject(RemoteDragFormat, "remote"), DragDropEffects.Copy); }
+            finally { remoteDrag = null; }
+            return;
+        }
         var data = new DataObject(DataFormats.FileDrop, sel.Select(x => x.FullPath).ToArray());
         LV.DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
     }
@@ -1031,6 +1046,11 @@ public class FilePanel : UserControl, IThemable
 
     void LV_DragOver(object sender, DragEventArgs e)
     {
+        if (e.Data != null && e.Data.GetDataPresent(RemoteDragFormat))
+        {
+            e.Effect = remoteDrag != null && Remote == null ? DragDropEffects.Copy : DragDropEffects.None;
+            return;
+        }
         if (e.Data?.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
         {
             e.Effect = DragDropEffects.None;
@@ -1050,6 +1070,13 @@ public class FilePanel : UserControl, IThemable
 
     void LV_DragDrop(object sender, DragEventArgs e)
     {
+        if (e.Data != null && e.Data.GetDataPresent(RemoteDragFormat))
+        {
+            var src = remoteDrag;
+            if (src != null && Remote == null && e.Effect != DragDropEffects.None)
+                RemoteDownloadRequested?.Invoke(src.Value.Profile, src.Value.Items, CurrentPath);
+            return;
+        }
         if (e.Data?.GetData(DataFormats.FileDrop) is not string[] files || e.Effect == DragDropEffects.None) return;
         string target = DropTarget(e.X, e.Y, files);
         FilesDropped?.Invoke(files, target, e.Effect == DragDropEffects.Move);

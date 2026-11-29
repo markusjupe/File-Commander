@@ -499,5 +499,6 @@ static class LocStrings
         De["Enter the password to connect."] = "Bitte das Passwort für die Verbindung eingeben.";
         De["Login was refused. Check the user name, the password or the key file."] = "Anmeldung abgelehnt. Prüfe Benutzername, Passwort oder Schlüsseldatei.";
         De["Loading…"] = "Lade…";
+        De["Not available for remote folders."] = "Für Remote-Ordner nicht verfügbar.";
     }
 }

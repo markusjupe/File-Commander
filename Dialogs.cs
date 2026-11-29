@@ -187,13 +187,6 @@ static class AppInfo
 
     public static string Version => Asm.GetName().Version?.ToString(3) ?? "1.0.0";
 
-    public static string Author =>
-        Asm.GetCustomAttributes(typeof(System.Reflection.AssemblyCompanyAttribute), false)
-            .OfType<System.Reflection.AssemblyCompanyAttribute>().FirstOrDefault()?.Company ?? "Markus Jupe";
-
-    public static string Copyright =>
-        Asm.GetCustomAttributes(typeof(System.Reflection.AssemblyCopyrightAttribute), false)
-            .OfType<System.Reflection.AssemblyCopyrightAttribute>().FirstOrDefault()?.Copyright ?? $"© {DateTime.Now.Year} {Author}";
 }
 
 class AboutForm : Form
@@ -233,12 +226,6 @@ class AboutForm : Form
             AutoSize = true,
             Location = new Point(123, 66)
         };
-        var author = new Label
-        {
-            Text = Fmt("Developed by {0}\n{1}", AppInfo.Author, AppInfo.Copyright),
-            AutoSize = true,
-            Location = new Point(123, 98)
-        };
         var desc = new Label
         {
             Text = "Dual-panel file manager for Windows\n" +
@@ -263,7 +250,7 @@ class AboutForm : Form
             catch { }
         };
         var ok = new Button { Text = Tr("OK"), DialogResult = DialogResult.OK, Size = new Size(96, 30), Location = new Point(340, 244) };
-        Controls.AddRange(new Control[] { logo, title, version, author, desc, settingsLink, ok });
+        Controls.AddRange(new Control[] { logo, title, version, desc, settingsLink, ok });
         AcceptButton = ok;
         CancelButton = ok;
         ResumeLayout(false);

@@ -106,7 +106,20 @@ public class MainForm : Form, IThemable
             p.PanelActivated += (s, e) => SetActive((FilePanel)s);
             p.PathChanged += (s, e) => { if (s == Active) UpdateCmdLabel(); };
             p.FilesDropped += (files, target, move) =>
-                FileOperation.Start(this, move ? OpKind.Move : OpKind.Copy, files.ToList(), target, null, RefreshBoth);
+            {
+                if (p.Remote == null)
+                {
+                    FileOperation.Start(this, move ? OpKind.Move : OpKind.Copy, files.ToList(), target, null, RefreshBoth);
+                    return;
+                }
+                // dropped onto a remote panel: upload instead of treating the remote path as a local folder
+                if (move) { Err(Tr("Moving between a remote panel and a local folder is not supported yet. Use F5 to copy.")); return; }
+                var prof = p.Remote;
+                var list = files.ToList();
+                RemoteUpload(prof, list, target, p);
+            };
+            p.RemoteDownloadRequested += (prof, items, dir) =>
+                RemoteDownload(prof, items, dir);
             p.InsertToCommandLine += t => { cmdBox.AppendText(t + " "); };
             p.FavoritesRequested += (s, e) => ShowFavorites();
         }
@@ -210,6 +223,71 @@ public class MainForm : Form, IThemable
         }
     }
 
+    /// <summary>
+    /// Asks before an existing item is replaced, like local copies. mode: 0 ask, 1 overwrite all, 2 skip all.
+    /// Returns true to overwrite, false to skip, null to cancel the whole transfer.
+    /// </summary>
+    bool? AskOverwrite(string name, ref int mode)
+    {
+        if (mode == 1) return true;
+        if (mode == 2) return false;
+        int r = ChoiceDialog.Show(this, Tr("Overwrite?"), Fmt("The target file already exists:\n{0}", name),
+            Tr("Overwrite"), Tr("Overwrite all"), Tr("Skip"), Tr("Skip all"), Tr("Cancel"));
+        switch (r)
+        {
+            case 0: return true;
+            case 1: mode = 1; return true;
+            case 2: return false;
+            case 3: mode = 2; return false;
+            default: return null;
+        }
+    }
+
+    /// <summary>Uploads local items into a remote folder; asks before replacing remote items.</summary>
+    void RemoteUpload(RemoteProfile prof, List<string> locals, string remoteDir, FilePanel panel)
+    {
+        RemoteRun(Tr("Uploading…"), async ct =>
+        {
+            var existing = (await RemoteClient.ListAsync(prof, remoteDir, ct)).Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+            var todo = new List<string>();
+            int mode = 0;
+            foreach (var lp in locals)
+            {
+                string name = Path.GetFileName(lp);
+                if (existing.Contains(name))
+                {
+                    bool? ok = AskOverwrite(RemoteClient.RemoteJoin(remoteDir, name), ref mode);
+                    if (ok == null) return;          // cancelled
+                    if (ok == false) continue;       // skipped
+                }
+                todo.Add(lp);
+            }
+            if (todo.Count > 0) await RemoteClient.UploadAsync(prof, todo, remoteDir, ct);
+        }, () => panel.RefreshList());
+    }
+
+    /// <summary>Downloads remote items into a local folder; asks before replacing local items.</summary>
+    void RemoteDownload(RemoteProfile prof, List<(string Remote, bool IsDir, string Name)> items, string localDir)
+    {
+        RemoteRun(Tr("Downloading…"), async ct =>
+        {
+            var todo = new List<(string Remote, bool IsDir, string Name)>();
+            int mode = 0;
+            foreach (var it in items)
+            {
+                string dst = Path.Combine(localDir, it.Name);
+                if (File.Exists(dst) || Directory.Exists(dst))
+                {
+                    bool? ok = AskOverwrite(dst, ref mode);
+                    if (ok == null) return;
+                    if (ok == false) continue;
+                }
+                todo.Add(it);
+            }
+            if (todo.Count > 0) await RemoteClient.DownloadAsync(prof, todo, localDir, ct);
+        }, RefreshBoth);
+    }
+
     /// <summary>F5 between a local and a remote panel: download from remote, or upload the local selection.</summary>
     void RemoteCopy(bool move)
     {
@@ -222,14 +300,15 @@ public class MainForm : Form, IThemable
             var prof = Active.Remote;
             var chosen = sel.Select(x => (Remote: x.FullPath, IsDir: x.IsDir, Name: x.Name)).ToList();
             string localDir = Other.CurrentPath;
-            RemoteRun(Tr("Downloading…"), ct => RemoteClient.DownloadAsync(prof, chosen, localDir, ct), RefreshBoth);
+            RemoteDownload(prof, chosen, localDir);
         }
         else
         {
             var prof = Other.Remote;
+            var target = Other;   // fixed before the upload: the active panel may change while it runs
             var locals = sel.Select(x => x.FullPath).ToList();
             string remoteDir = Other.CurrentPath;
-            RemoteRun(Tr("Uploading…"), ct => RemoteClient.UploadAsync(prof, locals, remoteDir, ct), () => Other.RefreshList());
+            RemoteUpload(prof, locals, remoteDir, target);
         }
     }
 
@@ -238,8 +317,9 @@ public class MainForm : Form, IThemable
         var name = InputDialog.Show(this, Tr("New folder"), Tr("Folder name:"), "New Folder");
         if (string.IsNullOrWhiteSpace(name)) return;
         var prof = Active.Remote;
+        var panel = Active;   // fixed before the operation starts
         string path = RemoteClient.RemoteJoin(Active.CurrentPath, name.Trim());
-        RemoteRun(Tr("Working…"), ct => RemoteClient.MkdirAsync(prof, path, ct), () => Active.RefreshList());
+        RemoteRun(Tr("Working…"), ct => RemoteClient.MkdirAsync(prof, path, ct), () => panel.RefreshList());
     }
 
     void RemoteRename()
@@ -250,9 +330,10 @@ public class MainForm : Form, IThemable
         string nn = InputDialog.Show(this, Tr("Rename"), Fmt("Rename \"{0}\" to:", it.Name), it.Name, !it.IsDir);
         if (string.IsNullOrWhiteSpace(nn) || nn == it.Name) return;
         var prof = Active.Remote;
+        var panel = Active;   // fixed before the operation starts
         string from = it.FullPath;
         string to = RemoteClient.RemoteJoin(Active.CurrentPath, nn.Trim());
-        RemoteRun(Tr("Working…"), ct => RemoteClient.RenameAsync(prof, from, to, ct), () => Active.RefreshList());
+        RemoteRun(Tr("Working…"), ct => RemoteClient.RenameAsync(prof, from, to, ct), () => panel.RefreshList());
     }
 
     void RemoteDelete()
@@ -263,11 +344,12 @@ public class MainForm : Form, IThemable
         if (MessageBox.Show(this, Fmt("Delete {0} on the server?", what), Tr("Delete"),
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         var prof = Active.Remote;
+        var panel = Active;   // fixed before the operation starts
         var paths = sel.Select(x => (Path: x.FullPath, IsDir: x.IsDir)).ToList();
         RemoteRun(Tr("Working…"), async ct =>
         {
             foreach (var it in paths) await RemoteClient.DeleteAsync(prof, it.Path, it.IsDir, ct);
-        }, () => Active.RefreshList());
+        }, () => panel.RefreshList());
     }
 
     void ShowAbout()
@@ -1062,17 +1144,17 @@ public class MainForm : Form, IThemable
 
     void TreeSize()
     {
-        if (RemoteBlocked("Disk usage (TreeSize)…")) return;
         var f = Active.FocusedItem;
         string path = f is { IsDir: true, IsParent: false } && Active.GetSelected().Count <= 1 ? f.FullPath : Active.CurrentPath;
         var target = Active;
+        // on a remote panel, du runs on the server (see RemoteSizeScanner)
         new TreeSizeForm(path, (dir, name) =>
         {
             target.Navigate(dir, true, name);
             Activate();
             SetActive(target);
             target.FocusList();
-        }).Show(this);
+        }, target.Remote).Show(this);
     }
 
     void Search()
