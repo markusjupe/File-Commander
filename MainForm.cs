@@ -477,7 +477,7 @@ public class MainForm : Form, IThemable
         var file = new ToolStripMenuItem(Tr("&File"));
         file.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI(Tr("Open"), "Enter", () => Active.OpenFocused()),
+            MI(Tr("Open"), "Enter", () => Active.OpenFocused(), Glyph.OpenWith),
             MI(Tr("Open with…"), "", OpenWith, Glyph.OpenWith),
             MI(Tr("View"), "F3", View, Glyph.View),
             MI(Tr("Edit"), "F4", Edit, Glyph.Edit),
@@ -488,7 +488,7 @@ public class MainForm : Form, IThemable
             MI(Tr("New folder…"), "F7", MakeDir, Glyph.NewFolder, IconTint.Amber),
             MI(Tr("New file…"), "Shift+F4", NewFile, Glyph.NewFile),
             MI(Tr("Delete (Recycle Bin)"), "F8 / Del", () => Delete(false), Glyph.Delete, IconTint.Red),
-            MI(Tr("Delete permanently"), "Shift+Del", () => Delete(true)),
+            MI(Tr("Delete permanently"), "Shift+Del", () => Delete(true), '\uE74D'),
             new ToolStripSeparator(),
             MI(Tr("Pack to ZIP…"), "Alt+F5", Pack, Glyph.Zip),
             MI(Tr("Unpack ZIP…"), "Alt+F9", Unpack, Glyph.Unzip),
@@ -508,20 +508,20 @@ public class MainForm : Form, IThemable
         var mark = new ToolStripMenuItem(Tr("&Mark"));
         mark.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI(Tr("Select all"), "Ctrl+A", () => Active.SelectAll()),
-            MI(Tr("Deselect all"), "", () => Active.DeselectAll()),
-            MI(Tr("Select group…"), "Num +", () => Active.SelectGroup(true)),
-            MI(Tr("Deselect group…"), "Num -", () => Active.SelectGroup(false)),
-            MI(Tr("Invert selection"), "Num *", () => Active.InvertSelection()),
-            MI(Tr("Select same extension"), "", () => Active.SelectSameExt()),
+            MI(Tr("Select all"), "Ctrl+A", () => Active.SelectAll(), '\uE73A'),
+            MI(Tr("Deselect all"), "", () => Active.DeselectAll(), '\uE8BB'),
+            MI(Tr("Select group…"), "Num +", () => Active.SelectGroup(true), '\uE81D'),
+            MI(Tr("Deselect group…"), "Num -", () => Active.SelectGroup(false), '\uE8BB'),
+            MI(Tr("Invert selection"), "Num *", () => Active.InvertSelection(), '\uE8B1'),
+            MI(Tr("Select same extension"), "", () => Active.SelectSameExt(), '\uE8FD'),
             new ToolStripSeparator(),
             MI(Tr("Compare directories"), "Shift+F2", CompareDirs, Glyph.CompareDirs),
             new ToolStripSeparator(),
             MI(Tr("Copy to clipboard"), "Ctrl+C", () => ClipboardSet(false), Glyph.Copy),
             MI(Tr("Cut to clipboard"), "Ctrl+X", () => ClipboardSet(true), Glyph.Cut),
             MI(Tr("Paste from clipboard"), "Ctrl+V", ClipboardPaste, Glyph.Paste),
-            MI(Tr("Copy full path(s)"), "Ctrl+Shift+C", () => CopyPaths(true)),
-            MI(Tr("Copy name(s)"), "", () => CopyPaths(false))
+            MI(Tr("Copy full path(s)"), "Ctrl+Shift+C", () => CopyPaths(true), Glyph.Copy),
+            MI(Tr("Copy name(s)"), "", () => CopyPaths(false), Glyph.Copy)
         });
 
         var cmds = new ToolStripMenuItem(Tr("&Commands"));
@@ -534,13 +534,13 @@ public class MainForm : Form, IThemable
             MI(Tr("Compare files by content…"), "", CompareFiles, Glyph.CompareFiles),
             MI(Tr("Synchronize directories…"), "", Sync, Glyph.Sync),
             MI(Tr("Disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
-            MI(Tr("Calculate folder sizes"), "Alt+Shift+Enter", () => Active.CalcAllSizes()),
+            MI(Tr("Calculate folder sizes"), "Alt+Shift+Enter", () => Active.CalcAllSizes(), '\uE9D9'),
             MI(Tr("Quick filter"), "Ctrl+F", () => Active.ShowFilter(), Glyph.Filter),
             new ToolStripSeparator(),
             MI(Tr("Swap panels"), "Ctrl+U", Swap, Glyph.Swap),
-            MI(Tr("Target = Source"), "", () => Other.Navigate(Active.CurrentPath)),
-            MI(Tr("Open folder in left panel"), "Ctrl+Left", () => OpenInSide(left)),
-            MI(Tr("Open folder in right panel"), "Ctrl+Right", () => OpenInSide(right)),
+            MI(Tr("Target = Source"), "", () => Other.Navigate(Active.CurrentPath), '\uE72A'),
+            MI(Tr("Open folder in left panel"), "Ctrl+Left", () => OpenInSide(left), '\uE8DE'),
+            MI(Tr("Open folder in right panel"), "Ctrl+Right", () => OpenInSide(right), '\uE8DE'),
             new ToolStripSeparator(),
             MI(Tr("Favorites / recent folders"), "Ctrl+D", ShowFavorites, Glyph.Star, IconTint.Amber),
             new ToolStripSeparator(),
@@ -553,7 +553,7 @@ public class MainForm : Form, IThemable
         var remote = new ToolStripMenuItem(Tr("&Remote"));
         remote.DropDownItems.AddRange(new ToolStripItem[]
         {
-            MI(Tr("Connect (SFTP / SCP)…"), "", ShowRemote, Glyph.Explorer),
+            MI(Tr("Connect (SFTP / SCP)…"), "", ShowRemote, '\uE774'),
             MI(Tr("Disconnect remote panel"), "", Disconnect, Glyph.Close)
         });
 
@@ -579,12 +579,12 @@ public class MainForm : Form, IThemable
             new ToolStripSeparator(),
             MI(Tr("New tab"), "Ctrl+T", () => Active.NewTab(), Glyph.Add),
             MI(Tr("Close tab"), "Ctrl+W", () => Active.CloseTab(), Glyph.Close),
-            MI(Tr("Next tab"), "Ctrl+Tab", () => Active.NextTab(1)),
+            MI(Tr("Next tab"), "Ctrl+Tab", () => Active.NextTab(1), '\uE72A'),
             new ToolStripSeparator(),
-            MI(Tr("Sort by name"), "Ctrl+F3", () => Active.SetSort(SortField.Name, true)),
-            MI(Tr("Sort by extension"), "Ctrl+F4", () => Active.SetSort(SortField.Ext, true)),
-            MI(Tr("Sort by date"), "Ctrl+F5", () => Active.SetSort(SortField.Date, true)),
-            MI(Tr("Sort by size"), "Ctrl+F6", () => Active.SetSort(SortField.Size, true))
+            MI(Tr("Sort by name"), "Ctrl+F3", () => Active.SetSort(SortField.Name, true), '\uE8FD'),
+            MI(Tr("Sort by extension"), "Ctrl+F4", () => Active.SetSort(SortField.Ext, true), '\uE8FD'),
+            MI(Tr("Sort by date"), "Ctrl+F5", () => Active.SetSort(SortField.Date, true), '\uE8FD'),
+            MI(Tr("Sort by size"), "Ctrl+F6", () => Active.SetSort(SortField.Size, true), '\uE8FD')
         });
 
         var opts = new ToolStripMenuItem(Tr("&Options"));
@@ -666,7 +666,7 @@ public class MainForm : Form, IThemable
         var c = new ContextMenuStrip();
         c.Items.AddRange(new ToolStripItem[]
         {
-            MI(Tr("Open"), "Enter", () => Active.OpenFocused()),
+            MI(Tr("Open"), "Enter", () => Active.OpenFocused(), Glyph.OpenWith),
             MI(Tr("Open with…"), "", OpenWith, Glyph.OpenWith),
             MI(Tr("View"), "F3", View, Glyph.View),
             MI(Tr("Edit"), "F4", Edit, Glyph.Edit),
@@ -674,8 +674,8 @@ public class MainForm : Form, IThemable
             MI(Tr("Cut"), "Ctrl+X", () => ClipboardSet(true), Glyph.Cut),
             MI(Tr("Copy"), "Ctrl+C", () => ClipboardSet(false), Glyph.Copy),
             MI(Tr("Paste"), "Ctrl+V", ClipboardPaste, Glyph.Paste),
-            MI(Tr("Copy full path"), "Ctrl+Shift+C", () => CopyPaths(true)),
-            MI(Tr("Copy name"), "", () => CopyPaths(false)),
+            MI(Tr("Copy full path"), "Ctrl+Shift+C", () => CopyPaths(true), Glyph.Copy),
+            MI(Tr("Copy name"), "", () => CopyPaths(false), Glyph.Copy),
             new ToolStripSeparator(),
             MI(Tr("Copy to other panel…"), "F5", () => CopyMove(false), Glyph.Copy, IconTint.Accent),
             MI(Tr("Move to other panel…"), "F6", () => CopyMove(true), Glyph.Move, IconTint.Accent),
@@ -694,7 +694,7 @@ public class MainForm : Form, IThemable
             MI(Tr("Encrypt…"), "", Encrypt, ''),
             MI(Tr("Decrypt…"), "", Decrypt, ''),
             MI(Tr("Checksums…"), "", Checksum, Glyph.Checksum),
-            MI(Tr("Calculate folder size"), "Space", () => { var f = Active.FocusedItem; if (f is { IsDir: true }) Active.CalcSize(f); }),
+            MI(Tr("Calculate folder size"), "Space", () => { var f = Active.FocusedItem; if (f is { IsDir: true }) Active.CalcSize(f); }, '\uE9D9'),
             MI(Tr("Analyze disk usage (TreeSize)…"), "Ctrl+Shift+S", TreeSize, Glyph.Pie, IconTint.Accent),
             new ToolStripSeparator(),
             MI(Tr("Show in Explorer"), "", OpenExplorer, Glyph.Explorer),

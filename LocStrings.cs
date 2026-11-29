@@ -498,5 +498,6 @@ static class LocStrings
         De["Password for the server (kept only while connected):"] = "Passwort für den Server (nur während der Verbindung im Speicher):";
         De["Enter the password to connect."] = "Bitte das Passwort für die Verbindung eingeben.";
         De["Login was refused. Check the user name, the password or the key file."] = "Anmeldung abgelehnt. Prüfe Benutzername, Passwort oder Schlüsseldatei.";
+        De["Loading…"] = "Lade…";
     }
 }

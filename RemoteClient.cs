@@ -52,7 +52,8 @@ public static class RemoteClient
     public const string AskpassVariable = "FC_ASKPASS_SECRET";
 
     static readonly Regex ListLine = new(
-        @"^([-dlcbps][-rwxsStT]{9})\s+(?:\d+|\?)\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2}))\s+(.+)$",
+        // permission columns may be masked by sftp when it runs under the app ("dr-x******"): the type letter and the name are what matters
+        @"^([-dlcbps][-rwxsStT*]{9})\s+(?:\d+|\?)\s+\S+\s+\S+\s+(\d+)\s+([A-Za-z]{3}\s+\d{1,2}\s+(?:\d{4}|\d{1,2}:\d{2}))\s+(.+)$",
         RegexOptions.Compiled);
 
     /// <summary>Parses the output of "ls -la" from sftp. Folders first, then by name.</summary>
@@ -116,13 +117,13 @@ public static class RemoteClient
         if (p.IsScp)
         {
             foreach (var it in items)
-                await ScpAsync(p, new[] { "-r", Target(p) + ":" + Q(it.Remote), localDir }, ct);
+                await ScpAsync(p, new[] { "-r", Target(p) + ":" + ScpRemote(it.Remote), localDir }, ct);
             return;
         }
         var sb = new StringBuilder();
         foreach (var it in items)
             sb.Append(it.IsDir ? "get -r " : "get ").Append(Q(it.Remote)).Append(' ')
-              .Append(Q(Path.Combine(localDir, it.Name))).Append('\n');
+              .Append(QLocal(Path.Combine(localDir, it.Name))).Append('\n');
         await SftpAsync(p, sb.ToString(), ct);
     }
 
@@ -131,12 +132,12 @@ public static class RemoteClient
         if (p.IsScp)
         {
             foreach (var lp in localPaths)
-                await ScpAsync(p, new[] { "-r", lp, Target(p) + ":" + Q(RemoteJoin(remoteDir, Path.GetFileName(lp))) }, ct);
+                await ScpAsync(p, new[] { "-r", lp, Target(p) + ":" + ScpRemote(RemoteJoin(remoteDir, Path.GetFileName(lp))) }, ct);
             return;
         }
         var sb = new StringBuilder();
         foreach (var lp in localPaths)
-            sb.Append(Directory.Exists(lp) ? "put -r " : "put ").Append(Q(lp)).Append(' ')
+            sb.Append(Directory.Exists(lp) ? "put -r " : "put ").Append(QLocal(lp)).Append(' ')
               .Append(Q(RemoteJoin(remoteDir, Path.GetFileName(lp)))).Append('\n');
         await SftpAsync(p, sb.ToString(), ct);
     }
@@ -200,6 +201,22 @@ public static class RemoteClient
 
     /// <summary>Quotes a remote path for an sftp batch line (double quotes in names are not supported).</summary>
     static string Q(string s) => "\"" + s.Replace("\"", "") + "\"";
+
+    /// <summary>
+    /// Quotes a local Windows path for an sftp batch line. sftp reads backslashes as escape characters
+    /// ("\U" fails), so the path is written with forward slashes, which Windows sftp accepts.
+    /// </summary>
+    static string QLocal(string s) => Q(s.Replace('\\', '/'));
+
+    /// <summary>
+    /// Remote path for an scp argument (host:path). Quotes would reach the server as literal characters,
+    /// so spaces are escaped with a backslash instead, and a leading "./" is dropped.
+    /// </summary>
+    static string ScpRemote(string path)
+    {
+        if (path.StartsWith("./", StringComparison.Ordinal)) path = path[2..];
+        return path.Replace(" ", "\\ ");
+    }
 
     static async Task<string> SftpAsync(RemoteProfile p, string batch, CancellationToken ct)
     {

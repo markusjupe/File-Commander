@@ -441,6 +441,7 @@ public class FilePanel : UserControl, IThemable
         List<FileItem> result = null;
         string error = null;
         UseWaitCursor = true;
+        if (Remote != null) statusLabel.Text = Tr("Loading…");   // a remote listing takes a moment
         try { result = await ListAsync(path); }
         catch (Exception ex) { error = ex.Message; }
         if (ver != navVersion || IsDisposed) return;
