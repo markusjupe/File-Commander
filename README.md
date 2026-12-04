@@ -84,3 +84,7 @@ Translations are kept in `Loc.cs` (lookup) and `LocStrings.cs` (German text, key
 | `ViewerForm.cs`, `ImagePreview.cs` | Viewer (F3) and image hover preview |
 | `Theme.cs`, `Loc.cs`, `LocStrings.cs` | Dark / light theme, translations |
 | `Dialogs.cs` | Settings model and smaller dialogs |
+
+## License
+
+File Commander is freeware. It is free to use. No open-source license is granted: the source code is not licensed for redistribution or modification.
