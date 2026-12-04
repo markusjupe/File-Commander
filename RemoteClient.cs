@@ -44,8 +44,8 @@ public sealed class RemoteException : Exception
 /// <summary>
 /// SFTP and SCP through the OpenSSH client that ships with Windows (ssh, sftp, scp).
 /// Listing, folder actions and delete always use SFTP; transfers use SCP when the SCP protocol is selected.
-/// Only key-file or ssh-agent logins work (BatchMode), so no password prompt appears.
-/// Unknown host keys are accepted once and remembered (StrictHostKeyChecking=accept-new).
+/// Key-file, ssh-agent and password logins work; a password is handed over through SSH_ASKPASS and is never saved.
+/// Host keys are checked strictly (StrictHostKeyChecking=yes): an unknown host is refused until it was connected once with ssh.
 /// </summary>
 public static class RemoteClient
 {

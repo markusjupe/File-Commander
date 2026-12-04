@@ -24,6 +24,13 @@ public static class ImagePreview
 
     public static bool IsImage(string name) => Extensions.Contains(Path.GetExtension(name));
 
+    /// <summary>Thumbnail for the tile view (fits into max x max, keeps the aspect ratio). Null if the image cannot be read.</summary>
+    public static async Task<Bitmap> ThumbnailAsync(string path, int max)
+    {
+        var e = await Load(path, max);
+        return e?.Image;
+    }
+
     // ---------------- cache ----------------
     sealed class Entry
     {

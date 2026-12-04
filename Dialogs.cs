@@ -11,6 +11,7 @@ public class AppSettings
     public bool LeftActive { get; set; } = true;
     public List<string> Favorites { get; set; } = new();
     public bool ShowHidden { get; set; }
+    public bool PanelTiles { get; set; }   // tile view with image previews
     public bool? DarkMode { get; set; }   // null = follow Windows setting
     public bool HoverPreview { get; set; } = true;
     public string Editor { get; set; } = "notepad.exe";
@@ -23,13 +24,26 @@ public class AppSettings
     public float FontSize { get; set; } = 9f;   // UI font size in points (8-12)
     public RemoteProfile Remote { get; set; } = new();   // last SFTP / SCP connection
 
-    public static string FilePath => Path.Combine(
+    public static string FolderPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "File-Commander");
+
+    public static string FilePath => Path.Combine(FolderPath, "settings.json");
+
+    /// <summary>Location used before the rename to File-Commander; its settings are copied once.</summary>
+    static string LegacyFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FileCommander", "settings.json");
+
+    static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static AppSettings Load()
     {
         try
         {
+            if (!File.Exists(FilePath) && File.Exists(LegacyFilePath))
+            {
+                Directory.CreateDirectory(FolderPath);
+                File.Copy(LegacyFilePath, FilePath);
+            }
             if (File.Exists(FilePath))
                 return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
         }
@@ -37,12 +51,24 @@ public class AppSettings
         return new AppSettings();
     }
 
+    /// <summary>Reads a settings file for import. Throws if the file is not a valid settings file.</summary>
+    public static AppSettings ReadFrom(string path) =>
+        JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path))
+        ?? throw new InvalidDataException("empty settings file");
+
+    /// <summary>Copies the current settings to <paramref name="path"/> (for export).</summary>
+    public void ExportTo(string path)
+    {
+        Save();
+        File.Copy(FilePath, path, true);
+    }
+
     public void Save()
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            Directory.CreateDirectory(FolderPath);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
         }
         catch { }
     }

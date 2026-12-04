@@ -17,7 +17,7 @@ public class MainForm : Form, IThemable
     readonly string[] startArgs;
     readonly List<string> cmdHistory = new();
     int cmdHistIndex;
-    ToolStripMenuItem miHidden;
+    ToolStripMenuItem miHidden, miTiles;
     ToolStripButton tbHidden;
 
     FilePanel Active => active ?? left;
@@ -28,6 +28,9 @@ public class MainForm : Form, IThemable
         startArgs = args ?? Array.Empty<string>();
         settings = AppSettings.Load();
         FilePanel.ShowHidden = settings.ShowHidden;
+        FilePanel.TileMode = settings.PanelTiles;
+        left.ApplyView();
+        right.ApplyView();
         HoverPreviewer.Enabled = settings.HoverPreview;
         ThemeManager.Set(settings.DarkMode ?? ThemeManager.SystemPrefersDark());
 
@@ -406,7 +409,7 @@ public class MainForm : Form, IThemable
         settings.Maximized = WindowState == FormWindowState.Maximized;
         var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
         settings.X = b.X; settings.Y = b.Y; settings.W = b.Width; settings.H = b.Height;
-        settings.Save();
+        if (!settingsImported) settings.Save();   // an imported file must not be overwritten by the old values
         base.OnFormClosing(e);
     }
 
@@ -641,6 +644,8 @@ public class MainForm : Form, IThemable
 
         var view = new ToolStripMenuItem(Tr("&View"));
         miHidden = MI(Tr("Show hidden / system files"), "Ctrl+H", ToggleHidden);
+        miTiles = MI(Tr("Tile view with image preview"), "", ToggleTiles, '');
+        miTiles.Checked = FilePanel.TileMode;
         miHidden.Checked = settings.ShowHidden;
         miDark = MI(Tr("Dark mode"), "Ctrl+Shift+D", ToggleTheme);
         ToolStripMenuItem miHover = null;
@@ -656,6 +661,7 @@ public class MainForm : Form, IThemable
         {
             miDark,
             miHidden,
+            miTiles,
             miHover,
             MI(Tr("Refresh"), "Ctrl+R", RefreshBoth, Glyph.Refresh),
             new ToolStripSeparator(),
@@ -673,6 +679,9 @@ public class MainForm : Form, IThemable
         opts.DropDownItems.AddRange(new ToolStripItem[]
         {
             MI(Tr("Language and font size…"), "", ShowOptions, Glyph.Settings),
+            new ToolStripSeparator(),
+            MI(Tr("Export settings…"), "", ExportSettings, ''),
+            MI(Tr("Import settings…"), "", ImportSettings, ''),
             new ToolStripSeparator(),
             MI(Tr("External editor (F4)…"), "", SetEditor, Glyph.Edit),
             MI(Tr("Open settings folder"), "", () => Process.Start(new ProcessStartInfo("explorer.exe", Util.Quote(Path.GetDirectoryName(AppSettings.FilePath)!)) { UseShellExecute = true }), Glyph.Settings)
@@ -1195,6 +1204,50 @@ public class MainForm : Form, IThemable
         var f = src.FocusedItem;
         string p = f != null && f.IsDir && !f.IsParent && src == Active ? f.FullPath : src.CurrentPath;
         target.Navigate(p);
+    }
+
+    bool settingsImported;
+
+    /// <summary>Options → Export settings: writes the current settings to a file of your choice.</summary>
+    void ExportSettings()
+    {
+        using var d = new SaveFileDialog { Filter = "JSON|*.json|" + Tr("All files") + "|*.*", FileName = "File-Commander-settings.json" };
+        if (d.ShowDialog(this) != DialogResult.OK) return;
+        try { settings.ExportTo(d.FileName); }
+        catch (Exception ex) { Err(ex.Message); }
+    }
+
+    /// <summary>Options → Import settings: replaces the settings with a file; takes effect after a restart.</summary>
+    void ImportSettings()
+    {
+        using var d = new OpenFileDialog { Filter = "JSON|*.json|" + Tr("All files") + "|*.*", CheckFileExists = true };
+        if (d.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            AppSettings.ReadFrom(d.FileName);   // validate before touching the saved settings
+            Directory.CreateDirectory(AppSettings.FolderPath);
+            File.Copy(d.FileName, AppSettings.FilePath, true);
+        }
+        catch { Err(Tr("The file is not a valid settings file.")); return; }
+        settingsImported = true;
+        if (MessageBox.Show(this, Tr("Settings imported. Restart File Commander now to apply them?"), "File Commander",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+        {
+            System.Diagnostics.Process.Start(Environment.ProcessPath!);
+            Close();
+        }
+    }
+
+    /// <summary>View → Tile view with image preview: switches both panels between the details list and tiles.</summary>
+    void ToggleTiles()
+    {
+        FilePanel.TileMode = !FilePanel.TileMode;
+        settings.PanelTiles = FilePanel.TileMode;
+        settings.Save();
+        if (miTiles != null) miTiles.Checked = FilePanel.TileMode;
+        left.ApplyView();
+        right.ApplyView();
+        RefreshBoth();
     }
 
     void ToggleHidden()

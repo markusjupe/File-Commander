@@ -328,14 +328,16 @@ public static class ThemeManager
         };
         // rows: in dark mode the native selection keeps black text on the gray inactive selection,
         // so the rows are drawn here with the theme colours (light mode keeps the native drawing)
+        // only the details list is painted here; the grid (LargeIcon) view always uses the native drawing
         lv.DrawItem += (s, e) =>
         {
-            if (!Current.Dark) e.DrawDefault = true;
+            if (Current.Dark && lv.View == View.LargeIcon) { DrawGridItem(lv, e, Current); return; }
+            if (!Current.Dark || lv.View != View.Details) e.DrawDefault = true;
         };
         lv.DrawSubItem += (s, e) =>
         {
             var t = Current;
-            if (!t.Dark) { e.DrawDefault = true; return; }
+            if (!t.Dark || lv.View != View.Details) { e.DrawDefault = true; return; }
             bool selected = e.Item.Selected;
             bool focusedSel = selected && lv.Focused;
             Color back = focusedSel ? t.Accent : selected ? t.Checked
@@ -359,6 +361,29 @@ public static class ThemeManager
                          : TextFormatFlags.Left);
             TextRenderer.DrawText(e.Graphics, e.SubItem.Text, e.Item.Font ?? lv.Font, r, fore, flags);
         };
+    }
+
+    /// <summary>Dark-mode grid item: picture above, name below, both in the theme colours.</summary>
+    static void DrawGridItem(ListView lv, DrawListViewItemEventArgs e, Theme t)
+    {
+        bool selected = e.Item.Selected;
+        bool active = selected && lv.Focused;
+        using (var back = new SolidBrush(active ? t.Accent : selected ? t.Checked : t.ListBack))
+            e.Graphics.FillRectangle(back, e.Bounds);
+
+        int textH = lv.Font.Height + 6;
+        var pic = new Rectangle(e.Bounds.Left, e.Bounds.Top, e.Bounds.Width, Math.Max(0, e.Bounds.Height - textH));
+        var images = lv.LargeImageList;
+        if (images != null && e.Item.ImageIndex >= 0 && e.Item.ImageIndex < images.Images.Count)
+        {
+            var img = images.Images[e.Item.ImageIndex];
+            e.Graphics.DrawImage(img, pic.Left + (pic.Width - img.Width) / 2, pic.Top + (pic.Height - img.Height) / 2, img.Width, img.Height);
+        }
+
+        var textRect = new Rectangle(e.Bounds.Left + 2, e.Bounds.Bottom - textH, e.Bounds.Width - 4, textH);
+        Color fore = active ? t.AccentFore : t.ListFore;
+        TextRenderer.DrawText(e.Graphics, e.Item.Text, lv.Font, textRect, fore,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
     public static void ApplyItems(ToolStripItemCollection items, Theme t, int px)

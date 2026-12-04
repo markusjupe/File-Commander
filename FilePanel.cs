@@ -187,6 +187,7 @@ public class FilePanel : UserControl, IThemable
         Controls.Add(statusLabel);
 
         refreshTimer.Tick += (s, e) => { refreshTimer.Stop(); RefreshList(); };
+        ApplyView();
         RefreshDrives();
     }
 
@@ -752,7 +753,7 @@ public class FilePanel : UserControl, IThemable
             return;
         }
         var it = items[e.ItemIndex];
-        var lvi = new ListViewItem(it.IsParent ? ".." : it.IsDir ? it.Name : it.BaseName, IconCache.For(it));
+        var lvi = new ListViewItem(it.IsParent ? ".." : it.IsDir ? it.Name : it.BaseName, TileMode ? TileImage(it) : IconCache.For(it));
         lvi.SubItems.Add(it.IsDir ? "" : it.Ext);
         lvi.SubItems.Add(SizeText(it));
         lvi.SubItems.Add(it.IsParent ? "" : it.Modified.ToString("yyyy-MM-dd HH:mm"));
@@ -773,6 +774,103 @@ public class FilePanel : UserControl, IThemable
         else lvi.ForeColor = t.ListFore;
         lvi.BackColor = t.ListBack;
         e.Item = lvi;
+    }
+
+    // =====================================================================
+    //  Tile view (Kachelansicht) with image previews
+    // =====================================================================
+
+    /// <summary>true: tiles with thumbnails; false: details list. Shared by all panels, saved in the settings.</summary>
+    public static bool TileMode;
+
+    const int ThumbSize = 96;
+    const int MaxTileImages = 800;
+    static ImageList tileImages;
+    static readonly Dictionary<string, int> tileIndex = new(StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> pendingThumbs = new(StringComparer.OrdinalIgnoreCase);
+    static readonly List<FilePanel> panels = new();
+
+    static ImageList TileImages => tileImages ??= new ImageList
+    {
+        ColorDepth = ColorDepth.Depth32Bit,
+        ImageSize = new Size(ThumbSize, ThumbSize)
+    };
+
+    /// <summary>Switches this panel between the details list and the tile view.</summary>
+    public void ApplyView()
+    {
+        if (!panels.Contains(this)) panels.Add(this);
+        // LargeIcon grid: the Tile view is not allowed for virtual lists (the list is virtual for speed)
+        LV.LargeImageList = TileImages;
+        LV.View = TileMode ? View.LargeIcon : View.Details;
+        LV.Invalidate();
+    }
+
+    /// <summary>Image for a tile: a thumbnail for local pictures (loaded in the background), otherwise the file's icon.</summary>
+    int TileImage(FileItem it)
+    {
+        if (!it.IsParent && !it.IsDir && Remote == null && ImagePreview.IsImage(it.Name))
+        {
+            if (tileIndex.TryGetValue(it.FullPath, out int idx)) return idx;
+            if (pendingThumbs.Add(it.FullPath)) LoadThumbnail(it.FullPath);
+        }
+        return TileIcon(it);
+    }
+
+    /// <summary>Large shell icon of a file type (cached per type; folders and files with their own icon are cached per path).</summary>
+    int TileIcon(FileItem it)
+    {
+        string key = it.IsParent || it.IsDir ? "<dir>" : "tile-ext:" + it.Ext;
+        if (tileIndex.TryGetValue(key, out int idx)) return idx;
+        using var icon = LargeIconOf(it);
+        if (icon == null) return -1;
+        using var big = new Bitmap(ThumbSize, ThumbSize);
+        using (var g = Graphics.FromImage(big))
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            int px = ThumbSize * 2 / 3;
+            g.DrawImage(icon.ToBitmap(), (ThumbSize - px) / 2, (ThumbSize - px) / 2, px, px);
+        }
+        return AddTileImage(key, big);
+    }
+
+    static Icon LargeIconOf(FileItem it)
+    {
+        bool dir = it.IsParent || it.IsDir;
+        var info = new Native.SHFILEINFO();
+        uint attr = dir ? Native.FILE_ATTRIBUTE_DIRECTORY : Native.FILE_ATTRIBUTE_NORMAL;
+        string probe = dir ? "folder" : "file" + (it.Ext.Length > 0 ? "." + it.Ext : "");
+        IntPtr r = Native.SHGetFileInfo(probe, attr, ref info, (uint)System.Runtime.InteropServices.Marshal.SizeOf(info),
+            Native.SHGFI_ICON | Native.SHGFI_LARGEICON | Native.SHGFI_USEFILEATTRIBUTES);
+        if (r == IntPtr.Zero || info.hIcon == IntPtr.Zero) return null;
+        try { return (Icon)Icon.FromHandle(info.hIcon).Clone(); }
+        finally { Native.DestroyIcon(info.hIcon); }
+    }
+
+    int AddTileImage(string key, Bitmap bmp)
+    {
+        if (tileImages != null && tileImages.Images.Count >= MaxTileImages)
+        {
+            tileImages.Images.Clear();   // indices change: forget them all, the visible tiles ask again
+            tileIndex.Clear();
+            foreach (var p in panels) if (!p.IsDisposed) p.LV.Invalidate();
+        }
+        TileImages.Images.Add(bmp);
+        int idx = TileImages.Images.Count - 1;
+        tileIndex[key] = idx;
+        return idx;
+    }
+
+    async void LoadThumbnail(string path)
+    {
+        Bitmap bmp = null;
+        try { bmp = await ImagePreview.ThumbnailAsync(path, ThumbSize); }
+        catch { }
+        pendingThumbs.Remove(path);
+        if (bmp == null) return;
+        using (bmp) AddTileImage(path, bmp);
+        foreach (var p in panels)
+            if (!p.IsDisposed && TileMode && p.LV.Visible) p.LV.Invalidate();
     }
 
     static string SizeText(FileItem it) =>

@@ -500,5 +500,10 @@ static class LocStrings
         De["Login was refused. Check the user name, the password or the key file."] = "Anmeldung abgelehnt. Prüfe Benutzername, Passwort oder Schlüsseldatei.";
         De["Loading…"] = "Lade…";
         De["Not available for remote folders."] = "Für Remote-Ordner nicht verfügbar.";
+        De["Tile view with image preview"] = "Kachelansicht mit Bildvorschau";
+        De["Export settings…"] = "Einstellungen exportieren…";
+        De["Import settings…"] = "Einstellungen importieren…";
+        De["Settings imported. Restart File Commander now to apply them?"] = "Einstellungen importiert. File Commander jetzt neu starten, um sie zu übernehmen?";
+        De["The file is not a valid settings file."] = "Die Datei ist keine gültige Einstellungsdatei.";
     }
 }
